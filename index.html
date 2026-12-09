@@ -153,24 +153,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffc65c;outline-offse
 .shead{display:flex;align-items:center;gap:12px;padding:max(14px,env(safe-area-inset-top)) 16px 6px 20px}
 .shead h2{margin:0;font-size:22px}
 .xbtn{margin-left:auto;min-height:40px;padding:0 20px;border-radius:999px;border:0;background:rgba(255,255,255,.14);font-weight:700}
-/* パスワード画面（後ろの画面は見えないようにする） */
-#lock{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 50% 30%,#1f2b40,#0b111b 70%);text-shadow:none;color:#f3efe8}
-#lock[hidden]{display:none}
-body.locked #app,body.locked #globeLayer,body.locked .gcap,body.locked .attr,body.locked .status{visibility:hidden}
-.lbox{width:min(380px,100%);display:flex;flex-direction:column;gap:6px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:24px 22px}
-.lic{font-size:34px;text-align:center}
-.lbox h2{margin:0;text-align:center;font-size:22px}
-.lbox .hint{text-align:center;margin:0 0 6px}
-.lbox label{font-size:14px;color:var(--sub);margin-top:6px;display:block}
-.lbox input[type=password],.lbox input[type=text]{width:100%;font-size:20px;min-height:50px;letter-spacing:.08em;margin-top:4px}
-.lbox [hidden]{display:none}
-.lbox label.lshow{display:flex;font-size:14px;color:var(--sub);min-height:40px;margin-top:6px}
-.lbox .lshow input{transform:scale(.85)}
-.lerr{min-height:1.4em;margin:2px 0;color:#f0b4a6;font-size:14px;text-align:center}
-.lbox button{min-height:50px;font-size:17px}
-.lbox .primary{margin:0}
-.lbox button:disabled{opacity:.45}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin:6px 16px 4px;padding:4px;background:rgba(255,255,255,.07);border-radius:12px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:6px 16px 4px;padding:4px;background:rgba(255,255,255,.07);border-radius:12px}
 .tabs button{border:0;background:transparent;min-height:42px;border-radius:9px;color:var(--sub);font-weight:700}
 .tabs button[aria-selected=true]{background:rgba(255,255,255,.17);color:#fff}
 .sbody{overflow:auto;padding:4px 16px max(20px,env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch;overscroll-behavior:contain;flex:1 1 auto;min-height:0}
@@ -289,22 +272,6 @@ input.rg:disabled{opacity:.5}
 <div class="attr"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> ・ 雲画像：気象庁ひまわり・NOAA・NASA / NASA GIBS（加工）<button type="button" id="credBtn">出典</button><button type="button" id="setBtn">⚙ 設定</button></div>
 <div id="tone" aria-hidden="true"></div>
 <div id="globeLayer"><canvas id="earth" aria-label="日本を中心にした地球と雲"></canvas></div>
-<div id="lock" hidden>
-  <form class="lbox" id="lForm" autocomplete="off">
-    <div class="lic" aria-hidden="true">🔒</div>
-    <h2 id="lT">パスワード</h2>
-    <p class="hint" id="lMsg"></p>
-    <div id="lCurW"><label for="lCur">パスワード</label><input type="password" id="lCur" autocomplete="current-password" inputmode="text"></div>
-    <div id="lNewW">
-      <label for="lNew">新しいパスワード（4文字以上）</label><input type="password" id="lNew" autocomplete="new-password">
-      <label for="lNew2">確認のため、もう一度</label><input type="password" id="lNew2" autocomplete="new-password">
-    </div>
-    <label class="sw lshow"><span>パスワードを表示する</span><input type="checkbox" id="lShow"></label>
-    <p class="lerr" id="lErr" role="alert"></p>
-    <button type="submit" id="lOk" class="primary">OK</button>
-    <button type="button" id="lAlt" class="ghost"></button>
-  </form>
-</div>
 <div class="gcap" id="gcap">雲画像を読み込み中…</div>
 <div class="geditbar" role="status">地球儀をドラッグで移動・2本指（PCはホイール）で大きさを変えられます<button type="button" id="gDone">完了</button></div>
 
@@ -317,7 +284,6 @@ input.rg:disabled{opacity:.5}
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="look" aria-selected="true">明るさ・色</button>
       <button type="button" role="tab" data-tab="globe" aria-selected="false">地球儀</button>
-      <button type="button" role="tab" data-tab="pass" aria-selected="false">パスワード</button>
     </div>
     <div class="sbody">
       <section class="tabp" data-tab="look">
@@ -389,17 +355,6 @@ input.rg:disabled{opacity:.5}
           </div>
           <p class="hint">地球儀は指でスライドすると回り、2本指で拡大・縮小できます。ダブルタップで日本に戻ります。</p>
         </div>
-      </section>
-      <section class="tabp" data-tab="pass" hidden>
-        <div class="grp">
-          <div class="gl">パスワード</div>
-          <p id="pwState" style="margin:0 0 10px"></p>
-          <button type="button" id="pwSet" class="primary">パスワードを設定する</button>
-          <button type="button" id="pwChange" class="primary">パスワードを変更する</button>
-          <button type="button" id="pwRemove" class="ghost">パスワードをやめる</button>
-        </div>
-        <p class="hint">パスワードはこの端末にだけ保存され、端末ごとに別々です。5回続けてまちがえると、10分間入力できなくなります。<br>
-          忘れたときは、端末の設定 → Safari → 詳細 → Webサイトデータ で「keiokawa.github.io」を削除すると最初の状態に戻ります（ほかの設定も消えます）。</p>
       </section>
       <p class="hint foot">設定はこの端末に保存されます。</p>
     </div>
@@ -1500,110 +1455,8 @@ $('geo').addEventListener('click', () => {
   );
 });
 
-/* ================= パスワード（この端末だけのロック） =================
-   ・初めて開いたときにパスワードを設定（設定しないことも選べる）
-   ・アプリを開くたびに入力。開いている間はそのまま使える
-   ・5回続けて間違えると10分間入力できない（再読み込みしても待ち時間は続く）
-   ・パスワードそのものは保存せず、PBKDF2（SHA-256）で変換した値だけを端末に保存 */
-const LK = 'wc-pass', LF = 'wc-passfail', MAXF = 5, WAIT = 10*60*1000;
-const lockOK = !!(window.crypto && crypto.subtle);           // https（または localhost）のときだけ使える
-const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
-const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const readJ = k => { try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } };
-const writeJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
-async function pwHash(pw, salt){
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
-  return b64(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt, iterations:150000}, key, 256));
-}
-async function pwSave(pw){
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  writeJ(LK, {v:1, salt:b64(salt), hash:await pwHash(pw, salt)});
-}
-const fails = () => readJ(LF) || {n:0, until:0};
-const lockLeft = () => Math.max(0, fails().until - Date.now());
-
-let lmode = null, ltick = null;
-const LM = {                                                 // 画面の種類ごとの表示
-  setup:  {t:'パスワードを設定', m:'この端末でこのアプリを開くときのパスワードを決めてください。', cur:0, nw:1, ok:'設定する', alt:'パスワードなしで使う'},
-  unlock: {t:'パスワードを入力', m:'', cur:1, nw:0, ok:'開く', alt:''},
-  change: {t:'パスワードを変更', m:'', cur:1, nw:1, ok:'変更する', alt:'やめる'},
-  remove: {t:'パスワードをやめる', m:'今のパスワードを入力すると、次からパスワードなしで開けます。', cur:1, nw:0, ok:'パスワードをやめる', alt:'やめる'},
-  set:    {t:'パスワードを設定', m:'', cur:0, nw:1, ok:'設定する', alt:'やめる'}
-};
-function showLock(mode){
-  lmode = mode; const c = LM[mode];
-  $('sdlg').classList.remove('open');
-  $('lT').textContent = c.t; $('lMsg').textContent = c.m; $('lErr').textContent = '';
-  $('lCurW').hidden = !c.cur; $('lNewW').hidden = !c.nw;
-  $('lOk').textContent = c.ok; $('lAlt').textContent = c.alt; $('lAlt').hidden = !c.alt;
-  ['lCur','lNew','lNew2'].forEach(id => $(id).value = '');
-  $('lock').hidden = false; document.body.classList.add('locked');
-  lockTick(); clearInterval(ltick); ltick = setInterval(lockTick, 1000);
-  setTimeout(() => (c.cur ? $('lCur') : $('lNew')).focus(), 50);
-}
-function hideLock(){ $('lock').hidden = true; document.body.classList.remove('locked'); clearInterval(ltick); lmode = null; pwUI(); }
-function lockTick(){                                         // 待ち時間の表示と、入力欄の無効化
-  if (!lmode || !LM[lmode].cur) return;
-  const left = lockLeft(), busy = left > 0;
-  $('lCur').disabled = busy; $('lOk').disabled = busy;
-  if (busy) $('lErr').textContent = `入力を${MAXF}回まちがえたため、あと ${Math.floor(left/60000)}:${p2(Math.ceil(left/1000)%60)} 入力できません。`;
-  else if ($('lErr').dataset.wait){ $('lErr').textContent = 'もう一度入力できます。'; delete $('lErr').dataset.wait; $('lCur').focus(); }
-  if (busy) $('lErr').dataset.wait = '1';
-}
-async function checkCur(){                                   // 今のパスワードの確認（まちがいを数える）
-  if (lockLeft() > 0) return false;
-  const P = readJ(LK), f = fails();
-  if (f.until && f.until <= Date.now()){ f.n = 0; f.until = 0; }
-  if (P && P.hash && await pwHash($('lCur').value, unb64(P.salt)) === P.hash){ writeJ(LF, {n:0, until:0}); return true; }
-  f.n++;
-  if (f.n >= MAXF){ f.n = 0; f.until = Date.now() + WAIT; }
-  writeJ(LF, f);
-  $('lCur').value = '';
-  if (f.until > Date.now()) lockTick();
-  else $('lErr').textContent = `パスワードがちがいます。あと${MAXF - f.n}回まちがえると、10分間入力できなくなります。`;
-  return false;
-}
-function checkNew(){
-  const a = $('lNew').value, b = $('lNew2').value;
-  if (a.length < 4){ $('lErr').textContent = 'パスワードは4文字以上にしてください。'; return null; }
-  if (a !== b){ $('lErr').textContent = '確認用のパスワードが一致しません。'; return null; }
-  return a;
-}
-$('lForm').addEventListener('submit', async e => {
-  e.preventDefault(); $('lErr').textContent = '';
-  const c = LM[lmode]; $('lOk').disabled = true;
-  try {
-    if (c.cur && !(await checkCur())) return;
-    if (c.nw){ const pw = checkNew(); if (!pw) return; await pwSave(pw); }
-    if (lmode === 'remove') writeJ(LK, {v:1, off:true});
-    try { sessionStorage.setItem('wc-unlocked', '1'); } catch(e){}
-    hideLock();
-  } finally { if (lmode) $('lOk').disabled = lockLeft() > 0; }
-});
-$('lAlt').addEventListener('click', () => {
-  if (lmode === 'setup'){ writeJ(LK, {v:1, off:true}); try { sessionStorage.setItem('wc-unlocked', '1'); } catch(e){} hideLock(); }
-  else { hideLock(); openSettings('pass'); }
-});
-$('lShow').addEventListener('change', e => ['lCur','lNew','lNew2'].forEach(id => $(id).type = e.target.checked ? 'text' : 'password'));
-// 設定画面の「パスワード」欄
-function pwUI(){
-  const P = readJ(LK), on = !!(P && P.hash);
-  $('pwState').textContent = !lockOK ? 'この接続（http）ではパスワード機能を使えません。https のアドレスで開いてください。'
-    : on ? 'パスワードを使っています。アプリを開くたびに入力が必要です。' : 'パスワードは使っていません。';
-  $('pwSet').hidden = !lockOK || on; $('pwChange').hidden = !on; $('pwRemove').hidden = !on;
-}
-$('pwSet').addEventListener('click', () => showLock('set'));
-$('pwChange').addEventListener('click', () => showLock('change'));
-$('pwRemove').addEventListener('click', () => showLock('remove'));
-pwUI();
-// 開いたとき
-if (lockOK){
-  const P = readJ(LK);
-  let un = false; try { un = sessionStorage.getItem('wc-unlocked') === '1'; } catch(e){}
-  if (!P) showLock('setup');
-  else if (P.hash && !un) showLock('unlock');
-}
-
+// 以前の版のパスワード情報が端末に残っていれば消す（パスワード機能は廃止）
+try { localStorage.removeItem('wc-pass'); localStorage.removeItem('wc-passfail'); sessionStorage.removeItem('wc-unlocked'); } catch(e){}
 }
 // ホーム画面に追加したとき、電波が弱くても開けるようにする（https のときだけ有効）
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
