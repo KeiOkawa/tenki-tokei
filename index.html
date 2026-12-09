@@ -9,7 +9,25 @@
 <meta name="apple-mobile-web-app-title" content="天気時計">
 <meta name="theme-color" content="#0d1420">
 <title>天気時計</title>
-<link rel="manifest" href="manifest.webmanifest">
+<script>
+// 動かないときに原因が分かるよう、エラーを画面の下に表示する（古いSafariでも動く書き方）
+(function(){
+  var n = 0;
+  window.showErr = function(msg){
+    if (n++ > 3) return;
+    var d = document.getElementById('errbox');
+    if (!d){
+      d = document.createElement('div'); d.id = 'errbox';
+      d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:rgba(110,30,30,.93);color:#fff;font:13px/1.5 sans-serif;padding:8px 12px;border-radius:10px;white-space:pre-wrap;max-height:40vh;overflow:auto';
+      d.onclick = function(){ d.style.display = 'none'; };
+      (document.body || document.documentElement).appendChild(d);
+      d.textContent = 'エラーが起きました（この画面を撮影して送ってください。タップで閉じます）\n' + navigator.userAgent;
+    }
+    d.textContent += '\n・' + msg;
+  };
+  window.addEventListener('error', function(e){ if (e && e.message) window.showErr(e.message + (e.lineno ? '（' + e.lineno + '行目）' : '')); });
+})();
+</script><link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,7 +42,7 @@ body{position:relative;background:#1a2638;color:var(--ink);font-family:"Zen Kaku
 .num{font-family:"Outfit",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 
 /* 背景（天気に合わせて描画） */
-#skygl,#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+#skygl,#sky{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;z-index:0}
 #skygl{background:#6a7686}
 #app{position:relative;z-index:2;height:100%;display:grid;gap:1.8vh 2vw;
   grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);
@@ -33,31 +51,31 @@ body{position:relative;background:#1a2638;color:var(--ink);font-family:"Zen Kaku
   padding:max(2.6vh,env(safe-area-inset-top)) max(2.4vw,env(safe-area-inset-right)) max(2.6vh,env(safe-area-inset-bottom)) max(2.4vw,env(safe-area-inset-left));
   transition:transform 2s}
 .card{background:var(--panel);border:1px solid var(--edge);border-radius:20px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-h3{margin:0 0 .6em;font-size:clamp(14px,2vh,20px);font-weight:700;color:var(--sub);letter-spacing:.04em}
+h3{margin:0 0 .6em;font-size:2vh;font-size:clamp(14px,2vh,20px);font-weight:700;color:var(--sub);letter-spacing:.04em}
 
 /* 時計 */
 .clock{grid-area:clock;padding:0 .4vw;display:flex;flex-direction:column;justify-content:center;text-shadow:0 2px 4px rgba(10,20,40,.5),0 0 24px rgba(10,20,40,.45)}
-.date{font-size:clamp(20px,4vh,42px);font-weight:700}
+.date{font-size:4vh;font-size:clamp(20px,4vh,42px);font-weight:700}
 .date .y{font-weight:400;color:var(--sub);font-size:.75em;margin-right:.3em}
-.time{font-weight:200;font-size:clamp(70px,min(32vh,18.5vw),340px);line-height:.92;letter-spacing:-.02em;white-space:nowrap}
+.time{font-weight:200;font-size:min(32vh,18.5vw);font-size:clamp(70px,min(32vh,18.5vw),340px);line-height:.92;letter-spacing:-.02em;white-space:nowrap}
 .time .sec{font-size:.3em;color:var(--sub);margin-left:.2em;font-weight:300}
 .time .colon{animation:blink 2s steps(1) infinite}
 @keyframes blink{50%{opacity:.35}}
 
 /* 現在の天気 */
 .now{grid-area:now;display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:.8vh 1.4vw;padding:1vh 1.6vw}
-.now .ic svg{width:clamp(48px,8vh,96px);height:auto;display:block}
-.place{display:inline-flex;align-items:center;gap:.35em;font-size:clamp(14px,2vh,22px);color:var(--sub);cursor:pointer;border-radius:8px;padding:2px 6px;margin-left:-6px}
+.now .ic svg{width:8vh;width:clamp(48px,8vh,96px);height:auto;display:block}
+.place{display:inline-flex;align-items:center;gap:.35em;font-size:2vh;font-size:clamp(14px,2vh,22px);color:var(--sub);cursor:pointer;border-radius:8px;padding:2px 6px;margin-left:-6px}
 .place:hover,.place:focus-visible{background:rgba(255,255,255,.12);color:#fff;outline:none}
 .big{display:flex;align-items:baseline;gap:.4em;flex-wrap:wrap}
-.temp{font-weight:300;font-size:clamp(36px,6.5vh,80px);line-height:1}
+.temp{font-weight:300;font-size:6.5vh;font-size:clamp(36px,6.5vh,80px);line-height:1}
 .temp small{font-size:.38em;color:var(--sub)}
-.cond{font-size:clamp(16px,2.6vh,30px);font-weight:700;white-space:nowrap}
+.cond{font-size:2.6vh;font-size:clamp(16px,2.6vh,30px);font-weight:700;white-space:nowrap}
 .big{flex-wrap:nowrap}
 .stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.6vw;border-left:1px solid var(--edge);padding-left:1.2vw}
 .st{text-align:center}
-.st .k{font-size:clamp(11px,1.45vh,15px);color:var(--sub)}
-.st .v{font-size:clamp(16px,2.5vh,28px);font-weight:500;white-space:nowrap}
+.st .k{font-size:1.45vh;font-size:clamp(11px,1.45vh,15px);color:var(--sub)}
+.st .v{font-size:2.5vh;font-size:clamp(16px,2.5vh,28px);font-weight:500;white-space:nowrap}
 .st .v.hi{color:var(--hot)}.st .v.lo{color:var(--cold)}.st .v.rn{color:var(--rain)}
 
 /* 時間ごとの予報 */
@@ -71,13 +89,13 @@ h3{margin:0 0 .6em;font-size:clamp(14px,2vh,20px);font-weight:700;color:var(--su
 .hrow::-webkit-scrollbar{display:none}
 .h{flex:0 0 calc(100% / var(--n));scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:.6vh 0;border-radius:12px;position:relative}
 .h.nd{border-left:1px solid rgba(255,255,255,.25)}
-.h .dl{font-size:clamp(11px,1.5vh,15px);color:#e3cf9e;font-weight:700;height:1.3em;white-space:nowrap}
+.h .dl{font-size:1.5vh;font-size:clamp(11px,1.5vh,15px);color:#e3cf9e;font-weight:700;height:1.3em;white-space:nowrap}
 .h.cur{background:rgba(255,255,255,.1)}
-.h .t{font-size:clamp(12px,1.75vh,19px);color:var(--sub);white-space:nowrap}
+.h .t{font-size:1.75vh;font-size:clamp(12px,1.75vh,19px);color:var(--sub);white-space:nowrap}
 .h.cur .t{color:#fff;font-weight:700}
-.h svg{width:clamp(24px,4vh,46px);height:auto}
-.h .tp{font-size:clamp(16px,2.7vh,30px);font-weight:500}
-.h .pr{font-size:clamp(11px,1.6vh,16px);color:var(--rain);font-weight:600;height:1.3em}
+.h svg{width:4vh;width:clamp(24px,4vh,46px);height:auto}
+.h .tp{font-size:2.7vh;font-size:clamp(16px,2.7vh,30px);font-weight:500}
+.h .pr{font-size:1.6vh;font-size:clamp(11px,1.6vh,16px);color:var(--rain);font-weight:600;height:1.3em}
 .h .pr.zero{color:rgba(255,255,255,.35)}
 
 /* 地球儀 */
@@ -101,7 +119,7 @@ body.gedit #globeLayer{z-index:9;cursor:move;outline:2px dashed rgba(255,255,255
 .week{grid-area:week;padding:1.6vh 1.4vw;display:flex;flex-direction:column}
 .wlist{flex:1;display:grid;grid-template-rows:repeat(7,minmax(0,1fr))}
 .w{display:grid;grid-template-columns:4.6em 2.4em minmax(0,1fr) 3.2em 2.1em minmax(40px,1.3fr) 2.1em;align-items:center;gap:.5em;
-   font-size:clamp(14px,2.2vh,22px);border-top:1px solid var(--edge)}
+   font-size:2.2vh;font-size:clamp(14px,2.2vh,22px);border-top:1px solid var(--edge)}
 .w:first-child{border-top:0}
 .w .dn{font-weight:700;white-space:nowrap}.w .dn small{font-weight:400;color:var(--sub);font-size:.8em;margin-left:.2em}
 .w .dn.sun{color:var(--sun)}.w .dn.sat{color:var(--sat)}
@@ -115,7 +133,7 @@ body.gedit #globeLayer{z-index:9;cursor:move;outline:2px dashed rgba(255,255,255
 .status{position:fixed;right:max(1.5vw,env(safe-area-inset-right));top:max(.6vh,env(safe-area-inset-top));font-size:12px;color:rgba(255,255,255,.55);z-index:2}
 
 /* 設定ダイアログ */
-#dlg{position:fixed;inset:0;background:rgba(5,8,14,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+#dlg{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(5,8,14,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
 #dlg.open{display:flex}
 .panel{background:#141e2e;border:1px solid var(--edge);border-radius:16px;padding:20px;width:min(440px,100%);max-height:90%;overflow:auto;text-shadow:none}
 .panel h2{margin:0 0 12px;font-size:20px}
@@ -136,9 +154,9 @@ button:focus-visible,input:focus-visible{outline:2px solid #ffc65c;outline-offse
 .attr button{all:unset;cursor:pointer;text-decoration:underline;margin-left:.8em}
 .attr button#setBtn{text-decoration:none;padding:4px 10px;margin-left:1em;border-radius:8px;background:rgba(255,255,255,.1)}
 /* 全体の色の濃さ・明るさ（画面全体に重ねて調整） */
-#tone{position:fixed;inset:0;z-index:5;pointer-events:none}
+#tone{position:fixed;top:0;right:0;bottom:0;left:0;z-index:5;pointer-events:none}
 #tone.on{-webkit-backdrop-filter:var(--tf);backdrop-filter:var(--tf)}
-.modal{position:fixed;inset:0;background:rgba(5,8,14,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(5,8,14,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
 .modal.open{display:flex}
 /* 設定画面：横向きは地球儀と反対側の端に縦長のパネル、縦向きは下から出るシート。後ろの画面を見ながら調整できる */
 #sdlg{background:transparent;padding:0;justify-content:flex-end;align-items:stretch}
@@ -204,20 +222,20 @@ input.rg:disabled{opacity:.5}
   #app{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:auto auto auto minmax(300px,1fr);
     grid-template-areas:"clock clock" "now globe" "hours hours" "week week";gap:1.3vh 2vw;padding-top:max(1.6vh,env(safe-area-inset-top))}
   .clock{text-align:center}
-  .time{font-size:clamp(64px,min(17vh,31vw),340px)}
+  .time{font-size:min(17vh,31vw);font-size:clamp(64px,min(17vh,31vw),340px)}
   .now{grid-template-columns:auto minmax(0,1fr)}
   .stats{grid-column:1/-1;border-left:0;padding-left:0;border-top:1px solid var(--edge);padding-top:1vh}
   .big{flex-wrap:wrap}
   h3{margin-bottom:.3em}
-  .date{font-size:clamp(18px,min(3vh,5.6vw),40px)}
+  .date{font-size:min(3vh,5.6vw);font-size:clamp(18px,min(3vh,5.6vw),40px)}
   .now{align-self:center;padding:1.2vh 2vw}
-  .now .ic svg{width:clamp(54px,7vh,110px)}
-  .temp{font-size:clamp(40px,6.4vh,90px)}
-  .cond{font-size:clamp(18px,2.6vh,32px)}
+  .now .ic svg{width:7vh;width:clamp(54px,7vh,110px)}
+  .temp{font-size:6.4vh;font-size:clamp(40px,6.4vh,90px)}
+  .cond{font-size:2.6vh;font-size:clamp(18px,2.6vh,32px)}
   .stats{gap:.4vw}
-  .st .k{font-size:clamp(11px,1.3vh,15px)}
-  .st .v{font-size:clamp(15px,2.1vh,26px)}
-  .w{font-size:clamp(14px,1.75vh,22px)}
+  .st .k{font-size:1.3vh;font-size:clamp(11px,1.3vh,15px)}
+  .st .v{font-size:2.1vh;font-size:clamp(15px,2.1vh,26px)}
+  .w{font-size:1.75vh;font-size:clamp(14px,1.75vh,22px)}
 }
 @media (max-width:560px){
   #app{height:auto;min-height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:none;
@@ -390,6 +408,7 @@ const $ = id => document.getElementById(id);
 const WD = ['日','月','火','水','木','金','土'];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const p2 = n => String(n).padStart(2,'0');
+const nz = (v, d) => (v === null || v === undefined) ? d : v;   // 値が無いときの代わり（古いSafariでも動く書き方）
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ================= 場所 ================= */
@@ -473,6 +492,8 @@ addEventListener('pointerup', () => { if (drag) { drag = null; hr.style.scrollSn
 /* ================= 天気 ================= */
 let lastData = null, lastFetch = 0;
 // Open-Meteo無料枠（1日1万回）を大きく下回るよう、取得は最短でも5分あける
+// 画面に出すエラー表示（head の小さなスクリプトが用意）
+const reportErr = e => { try { window.showErr && window.showErr(String(e && e.stack || e)); } catch(x){} };
 async function loadWeather(force){
   if (!force && Date.now() - lastFetch < 5*60*1000) return;
   lastFetch = Date.now();
@@ -491,8 +512,11 @@ async function loadWeather(force){
   } catch(e) {
     $('status').textContent = '天気の取得に失敗しました（ネット接続を確認）';
     if (!lastData) $('cond').textContent = '取得できません';
+    reportErr(e);
   }
 }
+
+setTimeout(() => loadWeather(), 0);   // 最初の取得（ほかの部分の準備に失敗しても天気は出す）
 
 function render(w){
   const c = w.current, dl = w.daily;
@@ -503,7 +527,7 @@ function render(w){
   const st = [
     ['最高', `${Math.round(dl.temperature_2m_max[0])}°`, 'hi'],
     ['最低', `${Math.round(dl.temperature_2m_min[0])}°`, 'lo'],
-    ['降水確率', `${dl.precipitation_probability_max[0] ?? '-'}%`, 'rn'],
+    ['降水確率', `${nz(dl.precipitation_probability_max[0], '-')}%`, 'rn'],
     ['湿度', `${c.relative_humidity_2m}%`, ''],
     ['風', `${c.wind_speed_10m.toFixed(1)}m/s`, ''],
   ];
@@ -516,7 +540,7 @@ function render(w){
   const keep = $('hours').scrollLeft;
   let dayNo = 0;
   $('hours').innerHTML = hs.map((i,n) => {
-    const pr = h.precipitation_probability[i] ?? 0, hr = +h.time[i].slice(11,13);
+    const pr = nz(h.precipitation_probability[i], 0), hr = +h.time[i].slice(11,13);
     const m = +h.time[i].slice(5,7), d = +h.time[i].slice(8,10);
     if (hr===0 && n>0) dayNo++;
     const dl = n===0 ? '今日' : hr===0 ? (dayNo===1 ? '明日' : `${m}/${d}`) : '';
@@ -539,7 +563,7 @@ function render(w){
       <div class="dn ${wd===0?'sun':wd===6?'sat':''}">${i===0?'今日':i===1?'明日':`<span class="num">${m}/${dd}</span>`}<small>${WD[wd]}</small></div>
       ${icon(dl.weather_code[i])}
       <div class="cn">${wmo(dl.weather_code[i])[0]}</div>
-      <div class="rp num">${dl.precipitation_probability_max[i] ?? '-'}%</div>
+      <div class="rp num">${nz(dl.precipitation_probability_max[i], '-')}%</div>
       <div class="lo num">${Math.round(a)}°</div>
       <div class="bar"><i style="left:${((a-lo)/span*100).toFixed(1)}%;width:${((b-a)/span*100).toFixed(1)}%"></i></div>
       <div class="hi num">${Math.round(b)}°</div></div>`;
@@ -763,7 +787,7 @@ function drawSky(ts){
   sx.fillStyle = v; sx.fillRect(0,0,W,H);
   requestAnimationFrame(drawSky);
 }
-sizeSky(); setScene('cloud',1); requestAnimationFrame(drawSky);
+try { sizeSky(); setScene('cloud',1); requestAnimationFrame(drawSky); } catch(e){ reportErr(e); }   // 背景で失敗しても天気・時計は動かす
 addEventListener('resize', () => { sizeSky(); setScene(scene.k, scene.day); });
 
 /* ================= 地球儀（日本中心・雲） =================
@@ -794,10 +818,16 @@ const D2R = Math.PI/180;
 const wms = (layer, bbox, w, h, fmt, extra) => `${GIBS}&LAYERS=${layer}&BBOX=${bbox}&WIDTH=${w}&HEIGHT=${h}&FORMAT=image/${fmt}${extra||''}`;
 const box = g => `${g.s},${g.w},${g.n},${g.e}`;
 const loadImg = src => new Promise((ok, ng) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = ng; i.src = src; });
+// 作業用のキャンバスは1枚だけを使い回し、使い終わったらすぐ小さくする
+// （iPhone・iPadのSafariは、キャンバスの合計メモリが上限を超えると描けなくなるため）
+const scratch = document.createElement('canvas');
 function pixels(w, h, draws){
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d'); draws.forEach(([img,dx,dw]) => x.drawImage(img, dx, 0, dw, h));
-  return x.getImageData(0,0,w,h).data;
+  scratch.width = w; scratch.height = h;
+  const x = scratch.getContext('2d'); x.clearRect(0,0,w,h);
+  draws.forEach(([img,dx,dw]) => x.drawImage(img, dx, 0, dw, h));
+  const d = x.getImageData(0,0,w,h).data;
+  scratch.width = scratch.height = 1;
+  return d;
 }
 const isoT = t => t.toISOString().slice(0,16) + ':00Z';
 const fmtT = d => `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${p2(d.getMinutes())}`;
@@ -951,7 +981,7 @@ async function loadFc(){
   const j = await (await fetch(u)).json();
   const arr = Array.isArray(j) ? j : [j];
   const hours = arr[0].hourly.time.length, data = [];
-  for (let h=0; h<hours; h++) data.push(arr.map(p => (p.hourly.cloud_cover[h] ?? 0) / 100));
+  for (let h=0; h<hours; h++) data.push(arr.map(p => nz(p.hourly.cloud_cover[h], 0) / 100));
   fc = {v:1, at:Date.now(), start: Date.parse(arr[0].hourly.time[0] + ':00Z'), hours, data};
   try { localStorage.setItem('wc-fc', JSON.stringify(fc)); } catch(e){}
 }
@@ -1196,9 +1226,9 @@ function goHome(){
   spin = requestAnimationFrame(step);
 }
 const pdist = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-layer.addEventListener('pointerdown', e => {
+const gDown = e => {
   const t = performance.now(); lastUser = t;
-  layer.setPointerCapture(e.pointerId);
+  try { layer.setPointerCapture(e.pointerId); } catch(err){}
   ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
   if (ptrs.size === 2){ pinch0 = pdist(); vel = {lat:0, lon:0}; return; }
   if (editing){
@@ -1210,8 +1240,8 @@ layer.addEventListener('pointerdown', e => {
   cancelAnimationFrame(spin); spin = null; clearTimeout(homeT);
   vel = {lat:0, lon:0}; lastMove = t; layer.style.cursor = 'grabbing';
   animate();
-});
-layer.addEventListener('pointermove', e => {
+};
+const gMoveP = e => {
   const p = ptrs.get(e.pointerId); if (!p) return;
   if (ptrs.size === 2){                                      // 2本指：拡大縮小（配置モードでは地球儀の大きさ）
     p.x = e.clientX; p.y = e.clientY;
@@ -1234,7 +1264,7 @@ layer.addEventListener('pointermove', e => {
   view.lon += dLon; view.lat = clampLat(view.lat + dLat);
   vel = {lon: vel.lon*.6 + dLon/dt*.4, lat: vel.lat*.6 + dLat/dt*.4};
   p.x = e.clientX; p.y = e.clientY; lastMove = t;
-});
+};
 const endPtr = e => {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
@@ -1243,7 +1273,15 @@ const endPtr = e => {
   if (performance.now() - lastMove > 80) vel = {lat:0, lon:0};   // 止めてから離したら回さない
   layer.style.cursor = 'grab';
 };
-layer.addEventListener('pointerup', endPtr); layer.addEventListener('pointercancel', endPtr);
+if (window.PointerEvent){
+  layer.addEventListener('pointerdown', gDown); layer.addEventListener('pointermove', gMoveP);
+  layer.addEventListener('pointerup', endPtr); layer.addEventListener('pointercancel', endPtr);
+} else {                                                     // 古いiPad（iPadOS 12 以前）はタッチ操作で同じ処理をする
+  const each = fn => ev => { ev.preventDefault(); for (let i=0; i<ev.changedTouches.length; i++){ const t = ev.changedTouches[i]; fn({pointerId:t.identifier, clientX:t.clientX, clientY:t.clientY}); } };
+  layer.addEventListener('touchstart', each(gDown), {passive:false});
+  layer.addEventListener('touchmove', each(gMoveP), {passive:false});
+  layer.addEventListener('touchend', each(endPtr)); layer.addEventListener('touchcancel', each(endPtr));
+}
 layer.addEventListener('wheel', e => {
   e.preventDefault(); lastUser = performance.now();
   if (editing) setSize(GS.size * Math.exp(-e.deltaY * .001));
@@ -1299,7 +1337,6 @@ setInterval(async () => {
 }, 10*60*1000);
 
 /* ================= 更新・画面保護 ================= */
-loadWeather();
 setInterval(loadWeather, 15*60*1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadWeather(); wake(); } });
 setInterval(() => { $('app').style.transform = `translate(${Math.round(Math.random()*8-4)}px,${Math.round(Math.random()*8-4)}px)`; }, 10*60*1000);
@@ -1423,6 +1460,7 @@ $('sdlg').addEventListener('pointerdown', e => {
   clearInterval(stpT); let n = 0;
   stpT = setInterval(() => { if (++n > 4) stepOnce(b); }, 90);
 });
+if (!window.PointerEvent) $('sdlg').addEventListener('click', e => { const b = e.target.closest('.stp'); if (b) stepOnce(b); });   // 古いiPad向け
 ['pointerup','pointercancel','pointerleave'].forEach(ev => $('sdlg').addEventListener(ev, () => clearInterval(stpT)));
 $('sdlg').addEventListener('keydown', e => { const b = e.target.closest('.stp'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); stepOnce(b); } });
 renderSched(); applyTone(true);
