@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="天気時計">
+<meta name="theme-color" content="#0d1420">
+<title>天気時計</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&family=Outfit:wght@200;300;500;600&display=swap" rel="stylesheet">
+<style>
+/* やさしい色：真っ白・原色を避け、少しくすませた暖かみのある色に */
+:root{--ink:#f3efe8;--sub:#bfc4cc;--panel:rgba(28,32,40,.26);--edge:rgba(255,250,240,.05);--hot:#e9a98f;--cold:#9dc3dc;--rain:#9dbfd8;--sun:#e8a3a3;--sat:#a9bfdc}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{position:relative;background:#1a2638;color:var(--ink);font-family:"Zen Kaku Gothic New",system-ui,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+.num{font-family:"Outfit",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+
+/* 背景（天気に合わせて描画） */
+#skygl,#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+#skygl{background:#6a7686}
+#app{position:relative;z-index:2;height:100%;display:grid;gap:1.8vh 2vw;
+  grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) auto auto;
+  grid-template-areas:"clock globe" "now week" "hours week";
+  padding:max(2.6vh,env(safe-area-inset-top)) max(2.4vw,env(safe-area-inset-right)) max(2.6vh,env(safe-area-inset-bottom)) max(2.4vw,env(safe-area-inset-left));
+  transition:transform 2s}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:20px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+h3{margin:0 0 .6em;font-size:clamp(14px,2vh,20px);font-weight:700;color:var(--sub);letter-spacing:.04em}
+
+/* 時計 */
+.clock{grid-area:clock;padding:0 .4vw;display:flex;flex-direction:column;justify-content:center;text-shadow:0 2px 4px rgba(10,20,40,.5),0 0 24px rgba(10,20,40,.45)}
+.date{font-size:clamp(20px,4vh,42px);font-weight:700}
+.date .y{font-weight:400;color:var(--sub);font-size:.75em;margin-right:.3em}
+.time{font-weight:200;font-size:clamp(70px,min(32vh,18.5vw),340px);line-height:.92;letter-spacing:-.02em;white-space:nowrap}
+.time .sec{font-size:.3em;color:var(--sub);margin-left:.2em;font-weight:300}
+.time .colon{animation:blink 2s steps(1) infinite}
+@keyframes blink{50%{opacity:.35}}
+
+/* 現在の天気 */
+.now{grid-area:now;display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:.8vh 1.4vw;padding:1vh 1.6vw}
+.now .ic svg{width:clamp(48px,8vh,96px);height:auto;display:block}
+.place{display:inline-flex;align-items:center;gap:.35em;font-size:clamp(14px,2vh,22px);color:var(--sub);cursor:pointer;border-radius:8px;padding:2px 6px;margin-left:-6px}
+.place:hover,.place:focus-visible{background:rgba(255,255,255,.12);color:#fff;outline:none}
+.big{display:flex;align-items:baseline;gap:.4em;flex-wrap:wrap}
+.temp{font-weight:300;font-size:clamp(36px,6.5vh,80px);line-height:1}
+.temp small{font-size:.38em;color:var(--sub)}
+.cond{font-size:clamp(16px,2.6vh,30px);font-weight:700;white-space:nowrap}
+.big{flex-wrap:nowrap}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.6vw;border-left:1px solid var(--edge);padding-left:1.2vw}
+.st{text-align:center}
+.st .k{font-size:clamp(11px,1.45vh,15px);color:var(--sub)}
+.st .v{font-size:clamp(16px,2.5vh,28px);font-weight:500;white-space:nowrap}
+.st .v.hi{color:var(--hot)}.st .v.lo{color:var(--cold)}.st .v.rn{color:var(--rain)}
+
+/* 時間ごとの予報 */
+.hours{grid-area:hours;padding:1.2vh 1.2vw;display:flex;flex-direction:column}
+.hhead{display:flex;align-items:center;gap:8px}
+.hhead h3{margin:0;flex:1}
+.nav{width:44px;height:36px;min-height:36px;padding:0;border-radius:10px;font-size:22px;line-height:1;background:rgba(255,255,255,.1);border:1px solid var(--edge);color:#fff;cursor:pointer}
+.nav:disabled{opacity:.3;cursor:default}
+.hours,.week{min-height:0;overflow:hidden}
+.hrow{flex:none;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-top:.8vh;--n:8}
+.hrow::-webkit-scrollbar{display:none}
+.h{flex:0 0 calc(100% / var(--n));scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:.6vh 0;border-radius:12px;position:relative}
+.h.nd{border-left:1px solid rgba(255,255,255,.25)}
+.h .dl{font-size:clamp(11px,1.5vh,15px);color:#e3cf9e;font-weight:700;height:1.3em;white-space:nowrap}
+.h.cur{background:rgba(255,255,255,.1)}
+.h .t{font-size:clamp(12px,1.75vh,19px);color:var(--sub);white-space:nowrap}
+.h.cur .t{color:#fff;font-weight:700}
+.h svg{width:clamp(24px,4vh,46px);height:auto}
+.h .tp{font-size:clamp(16px,2.7vh,30px);font-weight:500}
+.h .pr{font-size:clamp(11px,1.6vh,16px);color:var(--rain);font-weight:600;height:1.3em}
+.h .pr.zero{color:rgba(255,255,255,.35)}
+
+/* 地球儀 */
+/* 地球儀は他の情報の下に重なる独立した層。#app は地球儀の上を触れるように透過させる */
+.globe{grid-area:globe;min-height:0}
+#app{pointer-events:none}
+#app>section:not(.globe){pointer-events:auto}
+#globeLayer{position:fixed;z-index:1;border-radius:50%;touch-action:none;cursor:grab}
+#earth{width:100%;height:100%;display:block;border-radius:50%}
+.gcap{position:fixed;z-index:1;transform:translateX(-50%);pointer-events:none;font-size:12px;color:var(--sub);white-space:nowrap;background:rgba(20,24,32,.4);padding:2px 10px;border-radius:999px;text-shadow:none}
+/* 配置モード */
+.geditbar{display:none;position:fixed;z-index:11;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);align-items:center;gap:12px;
+  background:rgba(20,24,32,.85);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:6px 6px 6px 16px;font-size:14px;max-width:calc(100% - 24px)}
+.geditbar button{min-height:36px;padding:0 18px;border-radius:999px}
+body.gedit .geditbar{display:flex}
+body.gedit #globeLayer{z-index:9;cursor:move;outline:2px dashed rgba(255,255,255,.75);outline-offset:4px}
+.gset{border-top:1px solid rgba(255,255,255,.1);padding-top:12px;margin-top:6px}
+.gset h3{margin:0 0 4px;font-size:15px}
+.panel select{width:100%;min-height:40px;padding:6px 10px;border-radius:10px;color:inherit;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);font:inherit;color-scheme:dark}
+/* 週間予報 */
+.week{grid-area:week;padding:1.6vh 1.4vw;display:flex;flex-direction:column}
+.wlist{flex:1;display:grid;grid-template-rows:repeat(7,minmax(0,1fr))}
+.w{display:grid;grid-template-columns:4.6em 2.4em minmax(0,1fr) 3.2em 2.1em minmax(40px,1.3fr) 2.1em;align-items:center;gap:.5em;
+   font-size:clamp(14px,2.2vh,22px);border-top:1px solid var(--edge)}
+.w:first-child{border-top:0}
+.w .dn{font-weight:700;white-space:nowrap}.w .dn small{font-weight:400;color:var(--sub);font-size:.8em;margin-left:.2em}
+.w .dn.sun{color:var(--sun)}.w .dn.sat{color:var(--sat)}
+.w svg{width:2.2em;height:auto;display:block}
+.w .cn{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85em}
+.w .rp{color:var(--rain);text-align:right;font-weight:600}
+.w .lo{color:var(--cold);text-align:right}.w .hi{color:var(--hot)}
+.bar{height:.42em;border-radius:99px;background:rgba(255,255,255,.14);position:relative}
+.bar i{position:absolute;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,var(--cold),#e8d29a,var(--hot))}
+
+.status{position:fixed;right:max(1.5vw,env(safe-area-inset-right));top:max(.6vh,env(safe-area-inset-top));font-size:12px;color:rgba(255,255,255,.55);z-index:2}
+
+/* 設定ダイアログ */
+#dlg{position:fixed;inset:0;background:rgba(5,8,14,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+#dlg.open{display:flex}
+.panel{background:#141e2e;border:1px solid var(--edge);border-radius:16px;padding:20px;width:min(440px,100%);max-height:90%;overflow:auto;text-shadow:none}
+.panel h2{margin:0 0 12px;font-size:20px}
+.row{display:flex;gap:8px}
+input,button{font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--edge);background:#0f1826;color:#fff;padding:10px 12px;min-height:44px}
+input{flex:1}button{cursor:pointer;background:#22324a}
+button:focus-visible,input:focus-visible{outline:2px solid #ffc65c;outline-offset:2px}
+#results{list-style:none;padding:0;margin:12px 0}
+#results li{padding:12px;border-radius:10px;cursor:pointer;border-bottom:1px solid var(--edge)}
+#results li:hover{background:#22324a}
+#results small{color:var(--sub)}
+.hint{color:var(--sub);font-size:13px;margin:10px 0 0}
+.panel a{color:#9cd0ff}
+.credits{padding-left:1.2em;margin:0;font-size:13px;color:var(--sub);line-height:1.6}
+.credits li{margin-bottom:6px}
+.attr{position:fixed;left:max(1.5vw,env(safe-area-inset-left));top:max(.6vh,env(safe-area-inset-top));font-size:12px;color:rgba(255,255,255,.6);z-index:2;text-shadow:none}
+.attr a{color:inherit}
+.attr button{all:unset;cursor:pointer;text-decoration:underline;margin-left:.8em}
+.attr button#setBtn{text-decoration:none;padding:4px 10px;margin-left:1em;border-radius:8px;background:rgba(255,255,255,.1)}
+/* 全体の色の濃さ・明るさ（画面全体に重ねて調整） */
+#tone{position:fixed;inset:0;z-index:5;pointer-events:none}
+#tone.on{-webkit-backdrop-filter:var(--tf);backdrop-filter:var(--tf)}
+.modal{position:fixed;inset:0;background:rgba(5,8,14,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal.open{display:flex}
+/* 設定画面：横向きは地球儀と反対側の端に縦長のパネル、縦向きは下から出るシート。後ろの画面を見ながら調整できる */
+#sdlg{background:transparent;padding:0;justify-content:flex-end;align-items:stretch}
+#sdlg.left{justify-content:flex-start}
+.sheet{width:min(420px,100%);height:100%;display:flex;flex-direction:column;background:#121925;border-left:1px solid rgba(255,255,255,.08);
+  box-shadow:-10px 0 40px rgba(0,0,0,.5);text-shadow:none;font-size:16px;color:#f3efe8;-webkit-user-select:none;user-select:none}
+#sdlg.left .sheet{border-left:0;border-right:1px solid rgba(255,255,255,.08);box-shadow:10px 0 40px rgba(0,0,0,.5)}
+@media (orientation:portrait){
+  #sdlg,#sdlg.left{align-items:flex-end;justify-content:center}
+  .sheet{width:100%;height:auto;max-height:64vh;border:0;border-top:1px solid rgba(255,255,255,.1);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+}
+.shead{display:flex;align-items:center;gap:12px;padding:max(14px,env(safe-area-inset-top)) 16px 6px 20px}
+.shead h2{margin:0;font-size:22px}
+.xbtn{margin-left:auto;min-height:40px;padding:0 20px;border-radius:999px;border:0;background:rgba(255,255,255,.14);font-weight:700}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:6px 16px 4px;padding:4px;background:rgba(255,255,255,.07);border-radius:12px}
+.tabs button{border:0;background:transparent;min-height:42px;border-radius:9px;color:var(--sub);font-weight:700}
+.tabs button[aria-selected=true]{background:rgba(255,255,255,.17);color:#fff}
+.sbody{overflow:auto;padding:4px 16px max(20px,env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch;overscroll-behavior:contain;flex:1 1 auto;min-height:0}
+.tabp[hidden]{display:none}
+.grp{background:rgba(255,255,255,.05);border-radius:14px;padding:12px 14px;margin:10px 0}
+.gl{font-size:14px;color:var(--sub);font-weight:700;margin-bottom:8px}
+.sl{margin:6px 0 10px}
+.slh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px}
+.slh output{color:#e9d9b4;font-weight:700;font-variant-numeric:tabular-nums}
+.slr{display:grid;grid-template-columns:42px minmax(0,1fr) 42px;gap:8px;align-items:center}
+.stp{min-height:42px;height:42px;padding:0;border-radius:999px;border:0;background:rgba(255,255,255,.1);font-size:18px}
+.stp:active,.seg button:active,.tabs button:active{transform:scale(.96)}
+.sl.off{opacity:.45}
+/* スライダー：つまみを大きく、選んだところまで色を付ける */
+input.rg{-webkit-appearance:none;appearance:none;width:100%;height:42px;min-height:0;padding:0;margin:0;border:0;background:transparent;--p:50%}
+input.rg::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,#c9b48a var(--p),rgba(255,255,255,.18) var(--p))}
+input.rg::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:#f6f1e7;box-shadow:0 1px 5px rgba(0,0,0,.5)}
+input.rg::-moz-range-track{height:6px;border-radius:3px;background:rgba(255,255,255,.18)}
+input.rg::-moz-range-progress{height:6px;border-radius:3px;background:#c9b48a}
+input.rg::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:#f6f1e7}
+input.rg:disabled{opacity:.5}
+/* 選択ボタン */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.seg button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:62px;padding:6px 4px;border-radius:12px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);line-height:1.2;text-align:center}
+.seg b{font-size:15px}.seg small{font-size:11.5px;color:var(--sub)}
+.seg button[aria-checked=true]{background:rgba(201,180,138,.24);border-color:#c9b48a}
+.seg button[aria-checked=true] small{color:#e9d9b4}
+.primary{width:100%;margin:2px 0 8px;border:0;background:#c9b48a;color:#1b1b1b;font-weight:700}
+.ghost{width:100%;margin-top:6px;background:transparent;border:1px solid rgba(255,255,255,.18);color:#d9dde3}
+.hint.foot{text-align:center;margin:6px 0 0}
+/* スイッチ */
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;cursor:pointer}
+.sw input{-webkit-appearance:none;appearance:none;flex:none;width:52px;height:32px;min-height:0;padding:0;border:0;border-radius:999px;background:rgba(255,255,255,.22);position:relative;cursor:pointer;transition:background .2s}
+.sw input::before{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw input:checked{background:#c9b48a}
+.sw input:checked::before{transform:translateX(20px)}#schBody[hidden]{display:none}
+.srow{display:grid;grid-template-columns:8.2em minmax(0,1fr) 3.2em 44px;gap:8px;align-items:center;margin:4px 0;padding:2px 4px;border-radius:10px}
+.srow input[type=time]{width:100%;min-height:40px;padding:6px 8px;color-scheme:dark}
+.srow.now{background:rgba(201,180,138,.16)}
+.srow input[type=range]{width:100%;padding:0;background:none;border:0;accent-color:#c9b48a;min-height:36px}
+.srow output{text-align:right;color:var(--sub);font-size:14px}
+.srow button{min-height:40px;padding:0;font-size:18px}
+
+/* 縦向き（iPad縦・iPhone） */
+@media (orientation:portrait){
+  body{overflow-y:auto}
+  #app{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:auto auto auto minmax(300px,1fr);
+    grid-template-areas:"clock clock" "now globe" "hours hours" "week week";gap:1.3vh 2vw;padding-top:max(1.6vh,env(safe-area-inset-top))}
+  .clock{text-align:center}
+  .time{font-size:clamp(64px,min(17vh,31vw),340px)}
+  .now{grid-template-columns:auto minmax(0,1fr)}
+  .stats{grid-column:1/-1;border-left:0;padding-left:0;border-top:1px solid var(--edge);padding-top:1vh}
+  .big{flex-wrap:wrap}
+  h3{margin-bottom:.3em}
+  .date{font-size:clamp(18px,min(3vh,5.6vw),40px)}
+  .now{align-self:center;padding:1.2vh 2vw}
+  .now .ic svg{width:clamp(54px,7vh,110px)}
+  .temp{font-size:clamp(40px,6.4vh,90px)}
+  .cond{font-size:clamp(18px,2.6vh,32px)}
+  .stats{gap:.4vw}
+  .st .k{font-size:clamp(11px,1.3vh,15px)}
+  .st .v{font-size:clamp(15px,2.1vh,26px)}
+  .w{font-size:clamp(14px,1.75vh,22px)}
+}
+@media (max-width:560px){
+  #app{height:auto;min-height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:none;
+    grid-template-areas:"clock" "now" "globe" "hours" "week"}
+  .globe{height:96vw}
+  body{overflow-x:hidden}
+  .hours{min-height:30vh}.week{min-height:52vh}
+  .h .t{font-size:13px}.h .tp{font-size:18px}.h .pr{font-size:11px}.h .dl{font-size:11px}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:1vh}
+  .w{grid-template-columns:4.2em 2.2em 2.8em 1.9em minmax(30px,1fr) 1.9em}
+  .w .cn{display:none}
+  .now{padding:2vh 4vw}
+}
+@media (prefers-reduced-motion:reduce){.time .colon{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="skygl"></canvas>
+<canvas id="sky"></canvas>
+<div id="app">
+  <section class="clock">
+    <div class="date" id="date">&nbsp;</div>
+    <div class="time num" id="time">--:--</div>
+  </section>
+
+  <section class="now card">
+    <div class="ic" id="nowIcon"></div>
+    <div>
+      <div class="place" id="place" role="button" tabindex="0" title="場所を変更">📍<span id="placeName">東京</span></div>
+      <div class="big"><span class="temp num" id="temp">--<small>°C</small></span><span class="cond" id="cond">読み込み中…</span></div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section class="globe" aria-hidden="true"></section>
+
+  <section class="hours card">
+    <div class="hhead">
+      <h3>1時間ごとの予報（48時間）</h3>
+      <button class="nav" id="hPrev" type="button" aria-label="前の時間へ">‹</button>
+      <button class="nav" id="hNext" type="button" aria-label="次の時間へ">›</button>
+    </div>
+    <div class="hrow" id="hours" tabindex="0" aria-label="1時間ごとの予報。左右にスライドできます"></div>
+  </section>
+
+  <section class="week card">
+    <h3>週間予報</h3>
+    <div class="wlist" id="days"></div>
+  </section>
+</div>
+<div class="status" id="status"></div>
+<div class="attr"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> ・ 雲画像：気象庁ひまわり・NOAA・NASA / NASA GIBS（加工）<button type="button" id="credBtn">出典</button><button type="button" id="setBtn">⚙ 設定</button></div>
+<div id="tone" aria-hidden="true"></div>
+<div id="globeLayer"><canvas id="earth" aria-label="日本を中心にした地球と雲"></canvas></div>
+<div class="gcap" id="gcap">雲画像を読み込み中…</div>
+<div class="geditbar" role="status">地球儀をドラッグで移動・2本指（PCはホイール）で大きさを変えられます<button type="button" id="gDone">完了</button></div>
+
+<div id="sdlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="sdlgT">
+  <div class="sheet">
+    <header class="shead">
+      <h2 id="sdlgT">設定</h2>
+      <button type="button" id="sClose" class="xbtn">閉じる</button>
+    </header>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="look" aria-selected="true">明るさ・色</button>
+      <button type="button" role="tab" data-tab="globe" aria-selected="false">地球儀</button>
+    </div>
+    <div class="sbody">
+      <section class="tabp" data-tab="look">
+        <div class="grp">
+          <div class="sl">
+            <div class="slh"><label for="sBri">明るさ</label><output id="oBri"></output></div>
+            <div class="slr"><button type="button" class="stp" data-for="sBri" data-d="-1" aria-label="暗くする">－</button><input class="rg" type="range" id="sBri" min="30" max="120" step="5"><button type="button" class="stp" data-for="sBri" data-d="1" aria-label="明るくする">＋</button></div>
+            <p class="hint" id="briNote" hidden>いまは「時間ごとに明るさを変える」の設定を使っています。</p>
+          </div>
+          <div class="sl">
+            <div class="slh"><label for="sSat">色の濃さ</label><output id="oSat"></output></div>
+            <div class="slr"><button type="button" class="stp" data-for="sSat" data-d="-1" aria-label="うすくする">－</button><input class="rg" type="range" id="sSat" min="20" max="140" step="5"><button type="button" class="stp" data-for="sSat" data-d="1" aria-label="こくする">＋</button></div>
+          </div>
+          <div class="sl">
+            <div class="slh"><label for="sPan">文字の下の板の濃さ</label><output id="oPan"></output></div>
+            <div class="slr"><button type="button" class="stp" data-for="sPan" data-d="-1" aria-label="うすくする">－</button><input class="rg" type="range" id="sPan" min="0" max="80" step="5"><button type="button" class="stp" data-for="sPan" data-d="1" aria-label="こくする">＋</button></div>
+          </div>
+        </div>
+        <div class="grp">
+          <label class="sw"><span>時間ごとに明るさを変える</span><input type="checkbox" id="schOn" role="switch"></label>
+          <div id="schBody">
+            <div id="schList"></div>
+            <button type="button" id="schAdd" class="ghost">＋ 時間を追加</button>
+            <p class="hint" id="schNow"></p>
+          </div>
+        </div>
+        <button type="button" id="sReset" class="ghost">明るさ・色を最初の状態に戻す</button>
+      </section>
+
+      <section class="tabp" data-tab="globe" hidden>
+        <div class="grp">
+          <div class="gl">雲の表示</div>
+          <div class="seg" id="gMode" role="radiogroup" aria-label="雲の表示">
+            <button type="button" role="radio" data-v="now"><b>現在</b><small>地球全体</small></button>
+            <button type="button" role="radio" data-v="past"><b>過去3時間</b><small>雲の動き</small></button>
+            <button type="button" role="radio" data-v="fc"><b>予報</b><small>48時間先まで</small></button>
+          </div>
+        </div>
+        <div class="grp">
+          <div class="gl">地球儀の動き</div>
+          <div class="seg" id="gRot" role="radiogroup" aria-label="地球儀の動き">
+            <button type="button" role="radio" data-v="stop"><b>止める</b><small>日本が中心</small></button>
+            <button type="button" role="radio" data-v="vslow"><b>とても<br>ゆっくり</b><small>1周 約10分</small></button>
+            <button type="button" role="radio" data-v="slow"><b>ゆっくり</b><small>1周 約5分</small></button>
+            <button type="button" role="radio" data-v="fast"><b>少し速く</b><small>1周 約2分</small></button>
+          </div>
+        </div>
+        <div class="grp">
+          <div class="gl">位置と大きさ</div>
+          <button type="button" id="gMove" class="primary">指で動かして配置する</button>
+          <div class="sl">
+            <div class="slh"><label for="gSize">大きさ</label><output id="oGSize"></output></div>
+            <div class="slr"><button type="button" class="stp" data-for="gSize" data-d="-2" aria-label="小さく">－</button><input class="rg" type="range" id="gSize" min="15" max="150" step="1"><button type="button" class="stp" data-for="gSize" data-d="2" aria-label="大きく">＋</button></div>
+          </div>
+          <div class="sl">
+            <div class="slh"><label for="gX">横の位置</label><output id="oGX"></output></div>
+            <div class="slr"><button type="button" class="stp" data-for="gX" data-d="-2" aria-label="左へ">←</button><input class="rg" type="range" id="gX" min="0" max="100" step="1"><button type="button" class="stp" data-for="gX" data-d="2" aria-label="右へ">→</button></div>
+          </div>
+          <div class="sl">
+            <div class="slh"><label for="gY">縦の位置</label><output id="oGY"></output></div>
+            <div class="slr"><button type="button" class="stp" data-for="gY" data-d="-2" aria-label="上へ">↑</button><input class="rg" type="range" id="gY" min="0" max="100" step="1"><button type="button" class="stp" data-for="gY" data-d="2" aria-label="下へ">↓</button></div>
+          </div>
+          <button type="button" id="gAuto" class="ghost">自動の配置に戻す</button>
+        </div>
+        <div class="grp">
+          <div class="sl">
+            <div class="slh"><label for="gZoom">地図の拡大</label><output id="oGZoom"></output></div>
+            <div class="slr"><button type="button" class="stp" data-for="gZoom" data-d="-2" aria-label="縮小">－</button><input class="rg" type="range" id="gZoom" min="1" max="6" step="0.1"><button type="button" class="stp" data-for="gZoom" data-d="2" aria-label="拡大">＋</button></div>
+          </div>
+          <p class="hint">地球儀は指でスライドすると回り、2本指で拡大・縮小できます。ダブルタップで日本に戻ります。</p>
+        </div>
+      </section>
+      <p class="hint foot">設定はこの端末に保存されます。</p>
+    </div>
+  </div>
+</div>
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="panel">
+    <h2 id="dlgT">場所を設定</h2>
+    <form class="row" id="sform">
+      <input id="q" type="search" placeholder="例：横浜、札幌、那覇" autocomplete="off">
+      <button type="submit">検索</button>
+    </form>
+    <ul id="results"></ul>
+    <div class="row"><button type="button" id="geo">現在地を使う</button><button type="button" id="close" style="margin-left:auto">閉じる</button></div>
+    <p class="hint">地名検索：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>（地名データ <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>、CC BY 4.0）</p>
+    <h2 style="margin-top:18px">データの出典</h2>
+    <ul class="credits">
+      <li>天気予報：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>）。15分ごとに更新。</li>
+      <li>雲画像：気象庁 ひまわり9号 赤外画像（バンド13）を、NASA Global Imagery Browse Services (GIBS) から取得し、地球儀の形に加工して表示しています。10分ごとに更新。<br>
+        出典：<a href="https://www.jma.go.jp/" target="_blank" rel="noopener">気象庁ホームページ</a>（公共データ利用規約 第1.0版に基づき加工して利用）</li>
+      <li>地球全体の雲：上記のひまわりに加え、米国海洋大気庁（NOAA）の静止気象衛星 GOES-East・GOES-West の赤外画像（バンド13）と、静止衛星で写せない地域（ヨーロッパ・アフリカ・インド洋）は極軌道衛星 NOAA-20 VIIRS の赤外画像（I5、数時間〜1日前）をつなぎ合わせて表示しています（NASA GIBS 経由・加工）。</li>
+      <li>雲の予報：Open-Meteo の雲量予報（日本周辺の格子点、3時間ごとに取得）を雲の形にぼかして表示しています。写真ではありません。</li>
+      <li>地表・夜景：NASA Blue Marble Next Generation、NASA VIIRS Black Marble（NASA GIBS 経由）</li>
+      <li>We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).</li>
+      <li>このページは個人の非営利利用のためのもので、気象庁・NOAA・NASA・Open-Meteo が提供・保証するものではありません。気象警報などの公式情報は気象庁の発表をご確認ください。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const WD = ['日','月','火','水','木','金','土'];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2 = n => String(n).padStart(2,'0');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= 場所 ================= */
+let loc = {name:'東京', lat:35.6895, lon:139.6917};
+try { const s = JSON.parse(localStorage.getItem('wc-loc')); if (s && s.lat) loc = s; } catch(e){}
+const saveLoc = () => { try { localStorage.setItem('wc-loc', JSON.stringify(loc)); } catch(e){} };
+
+/* ================= 天気コード ================= */
+const WMO = {
+  0:['快晴','sun'],1:['晴れ','sun'],2:['晴れ時々曇り','partly'],3:['曇り','cloud'],
+  45:['霧','fog'],48:['霧','fog'],
+  51:['霧雨','drizzle'],53:['霧雨','drizzle'],55:['霧雨','drizzle'],56:['着氷性の霧雨','drizzle'],57:['着氷性の霧雨','drizzle'],
+  61:['小雨','rain'],63:['雨','rain'],65:['大雨','rain'],66:['着氷性の雨','rain'],67:['着氷性の大雨','rain'],
+  71:['小雪','snow'],73:['雪','snow'],75:['大雪','snow'],77:['霧雪','snow'],
+  80:['にわか雨','shower'],81:['にわか雨','shower'],82:['激しいにわか雨','shower'],
+  85:['にわか雪','snow'],86:['激しいにわか雪','snow'],
+  95:['雷雨','thunder'],96:['雷雨（ひょう）','thunder'],99:['激しい雷雨','thunder']
+};
+const wmo = c => WMO[c] || ['不明','cloud'];
+
+/* ================= アイコン ================= */
+const SUN = (x,y,r) => `<g stroke="#e8c88a" stroke-width="3.5" stroke-linecap="round">${[0,45,90,135,180,225,270,315].map(a=>{const t=a*Math.PI/180;return `<line x1="${(x+Math.cos(t)*(r+5)).toFixed(1)}" y1="${(y+Math.sin(t)*(r+5)).toFixed(1)}" x2="${(x+Math.cos(t)*(r+11)).toFixed(1)}" y2="${(y+Math.sin(t)*(r+11)).toFixed(1)}"/>`}).join('')}</g><circle cx="${x}" cy="${y}" r="${r}" fill="url(#gs)"/>`;
+const MOON = (x,y,r) => `<path d="M${x+r*.3} ${y-r}a${r} ${r} 0 1 0 ${r*.75} ${r*1.55}a${r*.8} ${r*.8} 0 0 1 -${r*.75} -${r*1.55}z" fill="#e6dcc0"/>`;
+const CLOUD = (dx=0,dy=0,c='url(#gc)') => `<path transform="translate(${dx} ${dy})" d="M22 70h52a16 16 0 0 0 0-32 22 22 0 0 0-42-6 18 18 0 0 0-10 38z" fill="${c}"/>`;
+const drops = col => [0,1,2].map(i=>`<line x1="${36+i*14}" y1="76" x2="${31+i*14}" y2="89" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`).join('');
+const DEFS = `<defs><radialGradient id="gs" cx=".4" cy=".35"><stop offset="0" stop-color="#f3e2b4"/><stop offset="1" stop-color="#e2ad6a"/></radialGradient><linearGradient id="gc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1efea"/><stop offset="1" stop-color="#c3c9d1"/></linearGradient><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8afb9"/><stop offset="1" stop-color="#727a86"/></linearGradient></defs>`;
+function icon(code, day=1){
+  const k = wmo(code)[1], sky = (x,y,r) => day ? SUN(x,y,r) : MOON(x,y,r);
+  const b = {
+    sun: () => sky(50,50,20),
+    partly: () => sky(38,36,15) + CLOUD(4,8),
+    cloud: () => CLOUD(-10,-4,'url(#gd)') + CLOUD(4,6),
+    fog: () => CLOUD(0,-6) + [72,82,92].map(y=>`<line x1="18" y1="${y}" x2="82" y2="${y}" stroke="#c3ccd8" stroke-width="4.5" stroke-linecap="round"/>`).join(''),
+    drizzle: () => CLOUD(0,-8) + drops('#b2cee2'),
+    rain: () => CLOUD(0,-8,'url(#gd)') + drops('#8fb6d4'),
+    shower: () => sky(34,30,12) + CLOUD(2,-4) + drops('#8fb6d4'),
+    snow: () => CLOUD(0,-8) + [36,50,64].map(x=>`<circle cx="${x}" cy="84" r="4" fill="#fff"/>`).join(''),
+    thunder: () => CLOUD(0,-8,'url(#gd)') + `<path d="M52 62l-10 16h9l-5 14 15-19h-9l6-11z" fill="#e8cf86"/>`
+  }[k]();
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${DEFS}${b}</svg>`;
+}
+
+/* ================= 時計 ================= */
+function tick(){
+  const d = new Date(), wd = d.getDay();
+  $('time').innerHTML = `${d.getHours()}<span class="colon">:</span>${p2(d.getMinutes())}<span class="sec">${p2(d.getSeconds())}</span>`;
+  $('date').innerHTML = `<span class="y num">${d.getFullYear()}年</span><span class="num">${d.getMonth()+1}</span>月<span class="num">${d.getDate()}</span>日 <span style="color:${wd===0?'var(--sun)':wd===6?'var(--sat)':'inherit'}">${WD[wd]}曜日</span>`;
+  setTimeout(tick, 1000 - d.getMilliseconds() + 5);
+}
+tick();
+
+/* ================= 1時間予報スライダー ================= */
+const hr = $('hours');
+const page = () => hr.clientWidth;
+function updNav(){
+  $('hPrev').disabled = hr.scrollLeft < 4;
+  $('hNext').disabled = hr.scrollLeft + hr.clientWidth >= hr.scrollWidth - 4;
+}
+let idleT = null;
+function touched(){             // 操作が止まって1分たったら「いま」に戻す
+  clearTimeout(idleT);
+  idleT = setTimeout(() => hr.scrollTo({left:0, behavior: reduce?'auto':'smooth'}), 60000);
+}
+$('hPrev').addEventListener('click', () => { hr.scrollBy({left:-page(), behavior:'smooth'}); touched(); });
+$('hNext').addEventListener('click', () => { hr.scrollBy({left: page(), behavior:'smooth'}); touched(); });
+hr.addEventListener('scroll', () => { updNav(); touched(); }, {passive:true});
+hr.addEventListener('keydown', e => {
+  if (e.key==='ArrowRight'){ e.preventDefault(); $('hNext').click(); }
+  if (e.key==='ArrowLeft'){ e.preventDefault(); $('hPrev').click(); }
+});
+// PCのマウスホイール（縦回転）でも横に動かす
+hr.addEventListener('wheel', e => {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)){ e.preventDefault(); hr.scrollBy({left:e.deltaY}); }
+}, {passive:false});
+// PCでのマウスドラッグ
+let drag = null;
+hr.addEventListener('pointerdown', e => { if (e.pointerType==='mouse') { drag = {x:e.clientX, s:hr.scrollLeft}; hr.style.scrollSnapType='none'; } });
+addEventListener('pointermove', e => { if (drag) hr.scrollLeft = drag.s - (e.clientX - drag.x); });
+addEventListener('pointerup', () => { if (drag) { drag = null; hr.style.scrollSnapType=''; } });
+
+/* ================= 天気 ================= */
+let lastData = null, lastFetch = 0;
+// Open-Meteo無料枠（1日1万回）を大きく下回るよう、取得は最短でも5分あける
+async function loadWeather(force){
+  if (!force && Date.now() - lastFetch < 5*60*1000) return;
+  lastFetch = Date.now();
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}`
+    + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m`
+    + `&hourly=temperature_2m,precipitation_probability,weather_code,is_day`
+    + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`
+    + `&timezone=auto&forecast_days=7&wind_speed_unit=ms`;
+  try {
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(r.status);
+    lastData = await r.json();
+    render(lastData);
+    const t = new Date();
+    $('status').textContent = `天気 ${t.getHours()}:${p2(t.getMinutes())} 更新`;
+  } catch(e) {
+    $('status').textContent = '天気の取得に失敗しました（ネット接続を確認）';
+    if (!lastData) $('cond').textContent = '取得できません';
+  }
+}
+
+function render(w){
+  const c = w.current, dl = w.daily;
+  $('placeName').textContent = loc.name;
+  $('nowIcon').innerHTML = icon(c.weather_code, c.is_day);
+  $('temp').innerHTML = `${Math.round(c.temperature_2m)}<small>°C</small>`;
+  $('cond').textContent = wmo(c.weather_code)[0];
+  const st = [
+    ['最高', `${Math.round(dl.temperature_2m_max[0])}°`, 'hi'],
+    ['最低', `${Math.round(dl.temperature_2m_min[0])}°`, 'lo'],
+    ['降水確率', `${dl.precipitation_probability_max[0] ?? '-'}%`, 'rn'],
+    ['湿度', `${c.relative_humidity_2m}%`, ''],
+    ['風', `${c.wind_speed_10m.toFixed(1)}m/s`, ''],
+  ];
+  $('stats').innerHTML = st.map(([k,v,cl]) => `<div class="st"><div class="k">${k}</div><div class="v num ${cl}">${v}</div></div>`).join('');
+
+  // 1時間ごと×48（横にスライド）
+  const h = w.hourly, key = c.time.slice(0,13);
+  let i0 = h.time.findIndex(t => t.slice(0,13) === key); if (i0 < 0) i0 = 0;
+  const hs = []; for (let i = i0; i < h.time.length && hs.length < 48; i++) hs.push(i);
+  const keep = $('hours').scrollLeft;
+  let dayNo = 0;
+  $('hours').innerHTML = hs.map((i,n) => {
+    const pr = h.precipitation_probability[i] ?? 0, hr = +h.time[i].slice(11,13);
+    const m = +h.time[i].slice(5,7), d = +h.time[i].slice(8,10);
+    if (hr===0 && n>0) dayNo++;
+    const dl = n===0 ? '今日' : hr===0 ? (dayNo===1 ? '明日' : `${m}/${d}`) : '';
+    return `<div class="h${n===0?' cur':''}${hr===0&&n>0?' nd':''}">
+      <div class="dl">${dl}</div>
+      <div class="t num">${n===0?'いま':hr+'時'}</div>
+      ${icon(h.weather_code[i], h.is_day[i])}
+      <div class="tp num">${Math.round(h.temperature_2m[i])}°</div>
+      <div class="pr num${pr===0?' zero':''}">${pr}%</div></div>`;
+  }).join('');
+  $('hours').scrollLeft = keep;
+  updNav();
+
+  // 週間（気温バー付き）
+  const lo = Math.min(...dl.temperature_2m_min), hi = Math.max(...dl.temperature_2m_max), span = Math.max(1, hi-lo);
+  $('days').innerHTML = dl.time.map((t,i) => {
+    const [y,m,dd] = t.split('-').map(Number), wd = new Date(y,m-1,dd).getDay();
+    const a = dl.temperature_2m_min[i], b = dl.temperature_2m_max[i];
+    return `<div class="w">
+      <div class="dn ${wd===0?'sun':wd===6?'sat':''}">${i===0?'今日':i===1?'明日':`<span class="num">${m}/${dd}</span>`}<small>${WD[wd]}</small></div>
+      ${icon(dl.weather_code[i])}
+      <div class="cn">${wmo(dl.weather_code[i])[0]}</div>
+      <div class="rp num">${dl.precipitation_probability_max[i] ?? '-'}%</div>
+      <div class="lo num">${Math.round(a)}°</div>
+      <div class="bar"><i style="left:${((a-lo)/span*100).toFixed(1)}%;width:${((b-a)/span*100).toFixed(1)}%"></i></div>
+      <div class="hi num">${Math.round(b)}°</div></div>`;
+  }).join('');
+
+  setScene(wmo(c.weather_code)[1], c.is_day);
+}
+
+/* ================= 背景（天気に合わせた空） =================
+   写真のような空を、その場で計算して描いています（外部の画像は使っていません）。
+   太陽や月そのものは描かず、画面の外から差し込む光で表現します。 */
+const hex = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16)/255);
+// 空の上・下の色、雲の明るい面・影の面、雲の量、雲の柔らかさ、雲の暗さ、光の強さ、光の筋、霧
+const SKY = {
+  sun:    {top:'#4f83bb',bot:'#c2d6e6',lit:'#f6f3ee',shd:'#c3ccd6',cover:.10,soft:.22,dark:0,  light:.7,rays:.25,fog:0},
+  partly: {top:'#5a86b6',bot:'#c4d5e3',lit:'#f4f1ec',shd:'#9ba7b5',cover:.5,soft:.18,dark:.15,light:.55,rays:.2,fog:0},
+  cloud:  {top:'#828a94',bot:'#bcc1c7',lit:'#dcdee1',shd:'#7f8690',cover:.93,soft:.32,dark:.45,light:.12,rays:0,fog:0},
+  fog:    {top:'#9aa2ab',bot:'#c3c8ce',lit:'#d6dadf',shd:'#9aa2ab',cover:.75,soft:.6, dark:.2, light:.05,rays:0,fog:.7},
+  drizzle:{top:'#6e7884',bot:'#a3abb5',lit:'#b9c0c8',shd:'#5f6874',cover:.96,soft:.3, dark:.55,light:.05,rays:0,fog:.15},
+  rain:   {top:'#4a525d',bot:'#7c848e',lit:'#949ca5',shd:'#3f464f',cover:.98,soft:.28,dark:.7, light:0,  rays:0,fog:.2},
+  shower: {top:'#5a7391',bot:'#adbccb',lit:'#e6ebf0',shd:'#56616f',cover:.72,soft:.2, dark:.6, light:.45,rays:.2,fog:0},
+  snow:   {top:'#8f9aa8',bot:'#d3d9df',lit:'#eef1f4',shd:'#a0a9b4',cover:.95,soft:.35,dark:.3, light:.08,rays:0,fog:.25},
+  thunder:{top:'#23272f',bot:'#4a505b',lit:'#6b7380',shd:'#1e2229',cover:1,  soft:.25,dark:.9, light:0,  rays:0,fog:.1}
+};
+const NIGHT = {
+  sun:    {top:'#0b1222',bot:'#22304a',lit:'#8e9bb4',shd:'#2a3348',cover:.08,soft:.22,dark:0, light:.5,rays:0,fog:0, stars:1},
+  partly: {top:'#0d1424',bot:'#24324b',lit:'#7884a0',shd:'#1d2535',cover:.5,soft:.16,dark:.2,light:.45,rays:0,fog:0, stars:.6}
+};
+function skyParams(k, day){
+  if (day) return SKY[k];
+  if (NIGHT[k]) return NIGHT[k];
+  // その他の夜：昼の色を暗く青みがかった色に
+  const d = SKY[k], dim = h => '#' + hex(h).map((v,i) => Math.round(Math.min(1, v*.2 + [.01,.02,.05][i])*255).toString(16).padStart(2,'0')).join('');
+  return {...d, top:dim(d.top), bot:dim(d.bot), lit:dim(d.lit), shd:dim(d.shd), light:d.light*.3, rays:0, stars:0};
+}
+
+const FRAG = `
+precision highp float;
+uniform vec2 uRes; uniform float uT, uCover, uSoft, uDark, uLight, uRays, uFog, uFlash;
+uniform vec3 uTop, uBot, uLit, uShd, uLC; uniform vec2 uLP;
+float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+float fbm(vec2 p){ float v = 0., a = .5; mat2 m = mat2(1.6,1.2,-1.2,1.6);
+  for (int i = 0; i < 6; i++){ v += a*noise(p); p = m*p; a *= .5; } return v; }
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes; float asp = uRes.x / uRes.y;
+  vec3 col = mix(uBot, uTop, pow(uv.y, .75));
+  // 画面の外にある太陽・月からの光
+  vec2 d = (uv - uLP) * vec2(asp, 1.); float dist = length(d);
+  col += uLC * uLight * (.45*exp(-dist*1.5) + .18*exp(-dist*4.));
+  float ang = atan(d.y, d.x);
+  float rays = noise(vec2(ang*22., uT*.04)) * noise(vec2(ang*9., uT*.025 + 3.));
+  col += uLC * uRays * rays * exp(-dist*1.1) * .3;
+  // 遠近感のある雲
+  float depth = 1. / (uv.y + .55);
+  vec2 p = vec2((uv.x - .5) * asp * depth, depth) * 2.6 + vec2(uT*.012, uT*.002);
+  vec2 q = vec2(fbm(p*.5 + vec2(0., uT*.004)), fbm(p*.5 + vec2(5.2, 1.3)));
+  vec2 pp = p + q*.55;
+  float n = fbm(pp);
+  float th = mix(.70, .30, uCover);
+  float c = smoothstep(th, th + uSoft*.5, n);
+  vec2 ld = normalize(uLP - uv) * .18;
+  float n2 = fbm(pp + ld);
+  float lit = clamp(.62 + (n - n2) * 3.2, 0., 1.);
+  vec3 cc = mix(uShd, uLit, lit);
+  cc *= mix(1., .62, smoothstep(.45, .95, n) * uDark);              // 厚い雲ほど暗く
+  float edge = c * (1. - c) * 4.;
+  cc += uLC * uLight * edge * exp(-dist*1.8) * .55;                   // 光に縁取られた雲（シルバーライニング）
+  cc += vec3(.85,.88,1.) * uFlash * (.4 + .6*n);                      // 稲光
+  c *= 1. - smoothstep(.28, -.02, uv.y) * .55;                        // 地平線近くはかすむ
+  col = mix(col, cc, c);
+  // 霧
+  float f = fbm(vec2(uv.x*2.5 + uT*.015, uv.y*5.));
+  col = mix(col, mix(uBot, uLit, .5), uFog * (.45 + .55*f) * (1. - uv.y*.35));
+  // 軽い粒状感（写真らしさ）
+  col += (hash(gl_FragCoord.xy + fract(uT)) - .5) * .018;
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+const skyGL = $('skygl'), sky = $('sky'), sx = sky.getContext('2d');
+let gl = null, U = {}, scene = {k:'cloud', day:1}, parts = [], flash = 0, cur = null, from = null, blend = 1;
+try {
+  gl = skyGL.getContext('webgl', {antialias:false, preserveDrawingBuffer:false});
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
+  const a = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  'uRes uT uCover uSoft uDark uLight uRays uFog uFlash uTop uBot uLit uShd uLC uLP'.split(' ').forEach(n => U[n] = gl.getUniformLocation(pr, n));
+} catch(e) { gl = null; }
+
+const GL_SCALE = .5;   // 計算量を減らすため半分の解像度で描いて拡大（雲はぼやけていても自然）
+function sizeSky(){
+  const r = Math.min(devicePixelRatio||1, 2);
+  sky.width = innerWidth*r; sky.height = innerHeight*r; sx.setTransform(r,0,0,r,0,0);
+  skyGL.width = Math.max(1, innerWidth*GL_SCALE|0); skyGL.height = Math.max(1, innerHeight*GL_SCALE|0);
+  if (gl) gl.viewport(0, 0, skyGL.width, skyGL.height);
+}
+// 月の明るさ（0〜1）。新月は暗く、満月は明るい
+function moonLight(){
+  const p = (((Date.now() - Date.UTC(2000,0,6,18,14)) / 864e5) % 29.530588853 + 29.530588853) % 29.530588853 / 29.530588853;
+  return .15 + .85 * (1 - Math.cos(2*Math.PI*p)) / 2;
+}
+function target(k, day){
+  const s = skyParams(k, day), ml = day ? 1 : moonLight();
+  return {top:hex(s.top), bot:hex(s.bot), lit:hex(s.lit), shd:hex(s.shd), cover:s.cover, soft:s.soft, dark:s.dark, fog:s.fog,
+          light:s.light*(day?1:ml), rays:s.rays, lc: day ? [1,.9,.72] : [.62,.72,1]};
+}
+const mixv = (a,b,t) => Array.isArray(a) ? a.map((v,i) => v + (b[i]-v)*t) : a + (b-a)*t;
+function setScene(k, day){
+  day = +day;
+  // 天気が変わったら数秒かけて切り替える（最初の表示ではすぐ切り替え）
+  const instant = !cur || !lastData || (scene.k === k && scene.day === day);
+  if (!instant) { from = mixState(); blend = 0; } else { from = null; blend = 1; }
+  scene = {k, day}; cur = target(k, day);
+  if (!gl) sky.style.background = `linear-gradient(180deg,${skyParams(k,day).top},${skyParams(k,day).bot})`;
+  const W = innerWidth, H = innerHeight, R = Math.random, s = skyParams(k, day);
+  parts = [];
+  const nStars = Math.round((s.stars||0) * 220);
+  for (let i=0;i<nStars;i++) parts.push({t:'star',x:R()*W,y:R()*H*.75,r:R()<.1?R()*1.2+.8:R()*.7+.25,p:R()*6,a:R()*.5+.3});
+  // 雨：降る線ではなく「窓ガラスに付いた雨粒」。ほとんど動かず、ときどき1粒がゆっくり流れる
+  const dc = DROPS[k];
+  if (dc) for (let i=0;i<dc.n;i++) parts.push(newDrop(W, H, R()*H, R()));
+  slideAt = spawnAt = 0;
+  // 雪：少なめ・ゆっくり
+  if (k==='snow') for (let i=0;i<120;i++){ const z = R(); parts.push({t:'snow',x:R()*W,y:R()*H,z,r:.8+z*z*4,v:.15+z*.5,p:R()*6}); }
+  parts.sort((a,b) => (a.z||0) - (b.z||0));
+}
+// 雨粒の絵（1枚作って使い回す）：縁が少し暗く、下側に光が入るガラスの水滴
+const DROP = (() => {
+  const s = 64, c = document.createElement('canvas'); c.width = c.height = s;
+  const x = c.getContext('2d'), m = s/2;
+  let g = x.createRadialGradient(m, m*1.15, m*.1, m, m, m*.95);
+  g.addColorStop(0,'rgba(255,255,255,.16)'); g.addColorStop(.7,'rgba(230,235,245,.10)'); g.addColorStop(.86,'rgba(15,20,30,.3)'); g.addColorStop(1,'rgba(15,20,30,0)');
+  x.fillStyle = g; x.beginPath(); x.arc(m,m,m*.95,0,7); x.fill();
+  g = x.createRadialGradient(m, m*1.45, 0, m, m*1.45, m*.55);        // 下側の映り込み
+  g.addColorStop(0,'rgba(255,250,240,.5)'); g.addColorStop(1,'rgba(255,250,240,0)');
+  x.fillStyle = g; x.beginPath(); x.arc(m,m,m*.9,0,7); x.fill();
+  x.fillStyle = 'rgba(255,255,255,.7)';                               // 小さなハイライト
+  x.beginPath(); x.ellipse(m*.72, m*.62, m*.12, m*.08, -.6, 0, 7); x.fill();
+  return c;
+})();
+let slideAt = 0, spawnAt = 0;
+// 天気ごとの雨粒：数、大粒の割合、流れ落ちる間隔(ms・最短+ばらつき)、同時に流れる最大数、新しい粒が付く間隔(ms・0は付かない)、
+// 粒の大きさの倍率（霧雨は0.6倍なので「大粒」が中くらいの粒になる）、現れる速さ
+const DROPS = {
+  drizzle:{n:110, big:.15, every:[1400,1600], max:3, spawn:350, size:.6, fade:.03},
+  rain:   {n:170, big:.18, every:[1400,1600], max:3, spawn:350, size:1,  fade:.03},
+  shower: {n:120, big:.18, every:[4000,5000], max:2, spawn:0,   size:1,  fade:.004},
+  thunder:{n:200, big:.22, every:[700,800],   max:4, spawn:180, size:1,  fade:.05}
+};
+function newDrop(W, H, y, z){
+  const R = Math.random, c = DROPS[scene.k] || DROPS.rain, big = R() < c.big;
+  return {t:'drop', x:R()*W, y, z, r: (big ? 7 + R()*8 : 2 + R()*4) * c.size, a: y > 0 && R() < .9 ? 1 : 0, vy:0, big};
+}
+function mixState(){
+  if (!from || blend >= 1) return cur;
+  const o = {}; for (const key in cur) o[key] = mixv(from[key], cur[key], blend); return o;
+}
+let lastGL = 0;
+function drawSky(ts){
+  const W = innerWidth, H = innerHeight, k = scene.k;
+  if (blend < 1) blend = Math.min(1, blend + Math.min(.05, (ts - (drawSky.t||ts)) / 4000));
+  drawSky.t = ts;
+  if (k==='thunder' && !reduce){ if (flash <= 0 && Math.random() < .0008) flash = 1; }
+  // 空と雲（WebGL）：電池のため約20コマ/秒
+  if (gl && (ts - lastGL > 50 || flash > 0)){
+    lastGL = ts;
+    const s = mixState(), t = reduce ? 40 : ts/1000;
+    gl.uniform2f(U.uRes, skyGL.width, skyGL.height); gl.uniform1f(U.uT, t);
+    gl.uniform1f(U.uCover, s.cover); gl.uniform1f(U.uSoft, s.soft); gl.uniform1f(U.uDark, s.dark);
+    gl.uniform1f(U.uLight, s.light); gl.uniform1f(U.uRays, s.rays); gl.uniform1f(U.uFog, s.fog); gl.uniform1f(U.uFlash, Math.max(0, flash));
+    gl.uniform3fv(U.uTop, s.top); gl.uniform3fv(U.uBot, s.bot); gl.uniform3fv(U.uLit, s.lit); gl.uniform3fv(U.uShd, s.shd); gl.uniform3fv(U.uLC, s.lc);
+    gl.uniform2f(U.uLP, innerWidth > innerHeight ? .78 : .85, 1.28);   // 光源は画面の外（右上）
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  // 星・雨・雪（くっきり描くため通常の解像度）
+  sx.clearRect(0,0,W,H);
+  for (const p of parts){
+    if (p.t==='star'){
+      sx.fillStyle = `rgba(235,240,255,${p.a*(.65+.35*Math.sin(ts/1100+p.p))})`;
+      sx.beginPath(); sx.arc(p.x,p.y,p.r,0,7); sx.fill();
+    } else if (p.t==='drop'){
+      if (p.a < 1) p.a = Math.min(1, p.a + ((DROPS[k] || DROPS.rain).fade));   // ふわっと現れる
+      if (p.vy > 0 && !reduce){
+        p.y += p.vy; p.vy = Math.min(16, p.vy * 1.06);              // すっと流れ落ちる
+        if (Math.random() < .08) parts.push({t:'drop', x:p.x + (Math.random()-.5)*2, y:p.y - p.r, z:p.z, r:1 + Math.random()*1.5, a:1, vy:0, big:false, trail:true});
+        if (p.y - p.r > H){ Object.assign(p, newDrop(W, H, Math.random()*H*.6, Math.random())); }
+      }
+      sx.globalAlpha = p.a; sx.drawImage(DROP, p.x - p.r, p.y - p.r*1.05, p.r*2, p.r*2.1); sx.globalAlpha = 1;
+    } else if (p.t==='snow'){
+      if (!reduce){ p.y += p.v; p.x += Math.sin(ts/1500+p.p)*(.3+p.z*.5); if (p.y - p.r > H){ p.y = -10; p.x = Math.random()*W; } }
+      const g = sx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
+      g.addColorStop(0,`rgba(255,255,255,${.55+p.z*.35})`); g.addColorStop(1,'rgba(255,255,255,0)');
+      sx.fillStyle = g; sx.beginPath(); sx.arc(p.x,p.y,p.r,0,7); sx.fill();
+    }
+  }
+  // 大きな雨粒をときどき流す（雷雨は間隔が短い・霧雨は流さない）
+  const dc = DROPS[k];
+  if (dc && !reduce && dc.spawn && ts > spawnAt){                  // 雷雨：新しい粒が次々に付く
+    spawnAt = ts + dc.spawn;
+    const i = parts.findIndex(p => p.t==='drop' && !p.big && p.vy===0 && !p.trail);
+    if (i >= 0) Object.assign(parts[i], newDrop(W, H, Math.random()*H, Math.random()), {a:0});
+  }
+  if (dc && dc.max && !reduce && ts > slideAt){
+    const bigs = parts.filter(p => p.t==='drop' && p.big && p.vy===0 && p.a===1);
+    if (bigs.length && parts.filter(p => p.vy > 0).length < dc.max){ bigs[Math.random()*bigs.length|0].vy = 2; }
+    slideAt = ts + dc.every[0] + Math.random()*dc.every[1];
+    // 流れた跡の小さな粒が増えすぎないように古いものから消す
+    const tr = parts.filter(p => p.trail); if (tr.length > 120) parts.splice(parts.indexOf(tr[0]), 1);
+  }
+  // 稲光はやわらかく、ゆっくり
+  if (flash > 0){ sx.fillStyle = `rgba(235,235,245,${flash*.08})`; sx.fillRect(0,0,W,H); flash -= .02; }
+  // 文字を読みやすくするための薄い影
+  const sunny = scene.day && (k==='sun'||k==='partly');
+  const v = sx.createLinearGradient(0,0,0,H); v.addColorStop(0,`rgba(0,0,0,${sunny?.04:.12})`); v.addColorStop(1,`rgba(0,0,0,${sunny?.2:.3})`);
+  sx.fillStyle = v; sx.fillRect(0,0,W,H);
+  requestAnimationFrame(drawSky);
+}
+sizeSky(); setScene('cloud',1); requestAnimationFrame(drawSky);
+addEventListener('resize', () => { sizeSky(); setScene(scene.k, scene.day); });
+
+/* ================= 地球儀（日本中心・雲） =================
+   ・地表＝NASA Blue Marble、夜景＝NASA Black Marble（いずれも NASA GIBS）
+   ・雲（地球全体）＝静止衛星3機の赤外画像をつなぎ合わせたもの
+       気象庁ひまわり9号（アジア・太平洋西部）、NOAA GOES-East（南北アメリカ・大西洋）、GOES-West（太平洋東部）
+       静止衛星が写せないヨーロッパ・アフリカ・インド洋は、極軌道衛星 NOAA-20 VIIRS の赤外画像（数時間〜1日前）で補う
+   ・「過去3時間」＝ひまわり画像を20分おきに早送り／「予報」＝Open-Meteo の雲量予報を48時間ぶん早送り
+   ・スライドで回転（慣性つき）、2本指／ホイールで拡大縮小、ダブルタップか1分放置で日本に戻る
+   ・位置・大きさ・表示する雲は「設定」で変えられる */
+const GIBS = 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&CRS=EPSG:4326';
+const HIMA = 'Himawari_AHI_Band13_Clean_Infrared';
+const TW = 1440, TH = 720;                                   // 世界全体：0.25度/px
+const RG = {w:95, e:180, s:-5, n:65, ppd:16};                // 日本周辺（高解像度）：0.0625度/px
+const LG = {w:95, e:180, s:-5, n:65, ppd:6};                 // 過去3時間の動画用（軽め）
+const FG = {w:105, e:171, s:12, n:60, st:3};                 // 予報の格子（3度おき）
+for (const g of [RG, LG]) { g.W = (g.e - g.w) * g.ppd; g.H = (g.n - g.s) * g.ppd; }
+FG.C = (FG.e - FG.w) / FG.st + 1; FG.R = (FG.n - FG.s) / FG.st + 1;
+// 静止衛星：真下の経度と、取得する経度の範囲（[西,東] の組。日付変更線をまたぐものは2つに分ける）
+const GEO = [
+  {layer:HIMA, sub:140.7, spans:[[60,180],[-180,-140]]},
+  {layer:'GOES-West_ABI_Band13_Clean_Infrared', sub:-137.2, spans:[[140,180],[-180,-50]]},
+  {layer:'GOES-East_ABI_Band13_Clean_Infrared', sub:-75.2, spans:[[-160,10]]}
+];
+const VZ = {w:-30, e:90};                                    // 極軌道衛星で補う範囲
+const HOME = {lat:36, lon:137};
+const D2R = Math.PI/180;
+const wms = (layer, bbox, w, h, fmt, extra) => `${GIBS}&LAYERS=${layer}&BBOX=${bbox}&WIDTH=${w}&HEIGHT=${h}&FORMAT=image/${fmt}${extra||''}`;
+const box = g => `${g.s},${g.w},${g.n},${g.e}`;
+const loadImg = src => new Promise((ok, ng) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = ng; i.src = src; });
+function pixels(w, h, draws){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); draws.forEach(([img,dx,dw]) => x.drawImage(img, dx, 0, dw, h));
+  return x.getImageData(0,0,w,h).data;
+}
+const isoT = t => t.toISOString().slice(0,16) + ':00Z';
+const fmtT = d => `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${p2(d.getMinutes())}`;
+const fmtHM = d => `${d.getHours()}:${p2(d.getMinutes())}`;
+
+// 静止衛星の赤外画像（-20℃より冷たい所は色付き、それより暖かい所は灰色）→ 雲の濃さ 0〜250、写っていない所は 255
+function geoCloud(px, out){
+  for (let i=0, j=0; i<out.length; i++, j+=4){
+    if (px[j+3] < 10){ out[i] = 255; continue; }
+    const r = px[j], g = px[j+1], b = px[j+2], mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+    out[i] = 250 * ((mx - mn > 40) ? .95 : Math.max(0, Math.min(1, (r - 140) / 90)));
+  }
+  return out;
+}
+// NOAA-20 VIIRS 輝度温度の配色（NASA GIBS の凡例から読み取り）：[温度K, R, G, B]
+const VPAL = [[180,3,4,32],[190,21,36,106],[200,42,50,123],[210,63,63,138],[220,90,74,144],[230,118,85,148],[240,146,97,152],[250,165,107,148],[260,181,118,142],[270,197,128,136],[280,214,153,146],[290,230,188,169],[300,245,222,191],[310,255,245,211],[320,255,251,229],[330,255,253,242],[340,255,255,255]];
+const vMemo = new Map();
+function vTemp(r, g, b){
+  const key = (r>>2)<<12 | (g>>2)<<6 | (b>>2);
+  let T = vMemo.get(key);
+  if (T === undefined){
+    let best = 1e9, bi = 0;
+    for (let i=0; i<VPAL.length; i++){ const p = VPAL[i], d = (p[1]-r)**2 + (p[2]-g)**2 + (p[3]-b)**2; if (d < best){ best = d; bi = i; } }
+    T = VPAL[bi][0]; vMemo.set(key, T);
+  }
+  return T;
+}
+function viirsCloud(px, out){
+  for (let i=0, j=0; i<out.length; i++, j+=4){
+    if (out[i] !== 255) continue;                            // すでに新しい画像で埋まっている
+    if (px[j+3] < 10) continue;
+    const T = vTemp(px[j], px[j+1], px[j+2]);
+    out[i] = 250 * Math.max(0, Math.min(.95, (290 - T) / 40));
+  }
+}
+
+/* ---- データ ---- */
+let dayTex, nightTex, rDay, rNight, cloudA, rCloud, cloudTime = '', hiTime = null;
+let past = [], fc = null, noiseA = null, viirs = null, viirsAt = 0;
+async function loadBase(){
+  const [d, n] = await Promise.all([
+    loadImg(wms('BlueMarble_NextGeneration','-90,-180,90,180',TW,TH,'jpeg')),
+    loadImg(wms('VIIRS_Black_Marble','-90,-180,90,180',TW,TH,'jpeg'))
+  ]);
+  dayTex = pixels(TW,TH,[[d,0,TW]]); nightTex = pixels(TW,TH,[[n,0,TW]]);
+  try {
+    const [rd, rn] = await Promise.all([
+      loadImg(wms('BlueMarble_NextGeneration',box(RG),RG.W,RG.H,'jpeg')),
+      loadImg(wms('VIIRS_Black_Marble',box(RG),RG.W,RG.H,'jpeg'))
+    ]);
+    rDay = pixels(RG.W,RG.H,[[rd,0,RG.W]]); rNight = pixels(RG.W,RG.H,[[rn,0,RG.W]]);
+  } catch(e){}
+}
+// ひまわりの最新の撮影時刻を探す（配信は1〜2時間遅れ。データの無い時刻は小さな空の画像が返る）
+async function findHimaTime(){
+  const t0 = Math.floor(Date.now() / 600000) * 600000;
+  for (let k=3; k<=24; k++){
+    const t = new Date(t0 - k*600000);
+    try {
+      const b = await (await fetch(wms(HIMA,'30,130,40,140',32,32,'png','&TIME='+isoT(t)))).blob();
+      if (b.size > 300) return t;
+    } catch(e){ return null; }
+  }
+  return null;
+}
+// 経度の範囲 [w,e] を世界画像の中に取り込む
+async function geoInto(layer, spans, extra, out){
+  const imgs = await Promise.all(spans.map(([w,e]) => loadImg(wms(layer,`-90,${w},90,${e}`,(e-w)*4,TH,'png',extra))));
+  geoCloud(pixels(TW,TH,imgs.map((img,i) => [img,(spans[i][0]+180)*4,(spans[i][1]-spans[i][0])*4])), out);
+}
+// 極軌道衛星（1日1枚の合成画像。昼・夜とも。新しいものから順に、まだ空いている所を埋める）
+async function loadViirs(){
+  if (viirs && Date.now() - viirsAt < 60*60000) return;
+  const W = (VZ.e - VZ.w)*4, out = new Uint8Array(W*TH).fill(255), list = [];
+  for (let k=0; k<2; k++){
+    const d = new Date(Date.now() - k*864e5).toISOString().slice(0,10);
+    list.push(['VIIRS_NOAA20_Brightness_Temp_BandI5_Day', d], ['VIIRS_NOAA20_Brightness_Temp_BandI5_Night', d]);
+  }
+  const imgs = await Promise.all(list.map(([l,d]) => loadImg(wms(l,`-90,${VZ.w},90,${VZ.e}`,W,TH,'png','&TIME='+d)).catch(() => null)));
+  for (const img of imgs) if (img) viirsCloud(pixels(W,TH,[[img,0,W]]), out);
+  viirs = out; viirsAt = Date.now();
+}
+// 3機の静止衛星＋極軌道衛星をつなぎ合わせる。衛星の真下から離れるほど画像が斜めで粗くなるので、
+// 約62度より遠い所は次の衛星へ、どの静止衛星からも約75度より遠い所は極軌道衛星へなめらかに切り替える
+async function loadClouds(){
+  hiTime = await findHimaTime();
+  const bust = '&_=' + Math.floor(Date.now()/600000), hiT = hiTime ? '&TIME=' + isoT(hiTime) : bust;
+  const G = GEO.map(() => new Uint8Array(TW*TH));
+  await Promise.all([
+    ...GEO.map((g,i) => geoInto(g.layer, g.spans, i ? bust : hiT, G[i]).catch(() => G[i].fill(255))),
+    loadViirs().catch(() => {})
+  ]);
+  const A = new Float32Array(TW*TH), cosL = GEO.map(g => { const c = new Float32Array(TW); for (let x=0; x<TW; x++) c[x] = Math.cos(((x+.5)/4 - 180 - g.sub)*D2R); return c; });
+  const VW = (VZ.e - VZ.w)*4, c62 = Math.cos(62*D2R), c75 = Math.cos(75*D2R);
+  for (let y=0; y<TH; y++){
+    const cl = Math.cos((90 - (y+.5)/4)*D2R);
+    for (let x=0; x<TW; x++){
+      const i = y*TW + x;
+      let best = -2, gv = -1;
+      for (let s=0; s<3; s++){ const v = G[s][i]; if (v === 255) continue; const c = cl*cosL[s][x]; if (c > best){ best = c; gv = v/250; } }
+      const vx = x - (VZ.w + 180)*4, vv = viirs && vx >= 0 && vx < VW ? viirs[y*VW + vx] : 255;
+      if (vv === 255){ A[i] = gv < 0 ? 0 : gv; continue; }
+      if (gv < 0){ A[i] = vv/250; continue; }
+      const w = Math.max(0, Math.min(1, (best - c75) / (c62 - c75)));
+      A[i] = gv*w + vv/250*(1 - w);
+    }
+  }
+  // 縁のギザギザを和らげる（縦横に軽くぼかす。左右は地球一周でつながる）
+  const B = new Float32Array(TW*TH);
+  for (let y=0; y<TH; y++){ const o = y*TW; for (let x=0; x<TW; x++) B[o+x] = (A[o+(x+TW-1)%TW] + 2*A[o+x] + A[o+(x+1)%TW]) / 4; }
+  for (let y=0; y<TH; y++){ const u = Math.max(0,y-1)*TW, d = Math.min(TH-1,y+1)*TW, o = y*TW; for (let x=0; x<TW; x++) A[o+x] = (B[u+x] + 2*B[o+x] + B[d+x]) / 4; }
+  cloudA = A;
+  try {
+    const px = pixels(RG.W,RG.H,[[await loadImg(wms(HIMA,box(RG),RG.W,RG.H,'png',hiT)),0,RG.W]]);
+    const r = new Float32Array(RG.W*RG.H); let any = false;
+    for (let i=0, j=0; i<r.length; i++, j+=4){
+      if (px[j+3] < 10) continue; any = true;
+      const R = px[j], mx = Math.max(R,px[j+1],px[j+2]), mn = Math.min(R,px[j+1],px[j+2]);
+      r[i] = (mx - mn > 40) ? .95 : Math.max(0, Math.min(1, (R - 140) / 90));
+    }
+    rCloud = any ? r : null;
+  } catch(e){}
+  cloudTime = hiTime ? fmtHM(hiTime) + '頃' : '';
+}
+// 過去3時間：ひまわりの最新時刻から20分おきに10枚
+let pastAt = 0;
+async function loadPast(){
+  if (Date.now() - pastAt < 30*60000 && past.length) return;
+  const last = hiTime || await findHimaTime() || new Date(Date.now() - 90*60000), list = [];
+  for (let k=9; k>=0; k--) list.push(new Date(last.getTime() - k*20*60000));
+  const res = await Promise.all(list.map(async t => {
+    try {
+      const px = pixels(LG.W,LG.H,[[await loadImg(wms(HIMA,box(LG),LG.W,LG.H,'png','&TIME='+isoT(t))),0,LG.W]]);
+      const A = new Float32Array(LG.W*LG.H); let any = false;
+      for (let i=0, j=0; i<A.length; i++, j+=4){
+        if (px[j+3] < 10) continue; any = true;
+        const R = px[j], mx = Math.max(R,px[j+1],px[j+2]), mn = Math.min(R,px[j+1],px[j+2]);
+        A[i] = (mx - mn > 40) ? .95 : Math.max(0, Math.min(1, (R - 140) / 90));
+      }
+      return any ? {t, A} : null;
+    } catch(e){ return null; }
+  }));
+  past = res.filter(Boolean); pastAt = Date.now();
+}
+// 予報：Open-Meteo の雲量（%）を格子点ごとに48時間。3時間に1回だけ取得（無料枠を守るため端末に保存）
+async function loadFc(){
+  try { const s = JSON.parse(localStorage.getItem('wc-fc')); if (s && Date.now() - s.at < 3*3600e3 && s.v === 1){ fc = s; return; } } catch(e){}
+  const la = [], lo = [];
+  for (let r=0; r<FG.R; r++) for (let c=0; c<FG.C; c++){ la.push(FG.n - r*FG.st); lo.push(FG.w + c*FG.st); }
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${la.join(',')}&longitude=${lo.join(',')}&hourly=cloud_cover&forecast_hours=48&timezone=GMT`;
+  const j = await (await fetch(u)).json();
+  const arr = Array.isArray(j) ? j : [j];
+  const hours = arr[0].hourly.time.length, data = [];
+  for (let h=0; h<hours; h++) data.push(arr.map(p => (p.hourly.cloud_cover[h] ?? 0) / 100));
+  fc = {v:1, at:Date.now(), start: Date.parse(arr[0].hourly.time[0] + ':00Z'), hours, data};
+  try { localStorage.setItem('wc-fc', JSON.stringify(fc)); } catch(e){}
+}
+// 予報の雲を雲らしく見せるための、地図に貼り付いた模様（一度だけ作る）
+function makeNoise(){
+  const W = LG.W, H = LG.H, A = new Float32Array(W*H);
+  const h = (x,y) => { const s = Math.sin(x*127.1 + y*311.7) * 43758.5453; return s - Math.floor(s); };
+  const vn = (x,y) => { const i = Math.floor(x), j = Math.floor(y), f = x-i, g = y-j, u = f*f*(3-2*f), v = g*g*(3-2*g);
+    return (h(i,j)*(1-u) + h(i+1,j)*u)*(1-v) + (h(i,j+1)*(1-u) + h(i+1,j+1)*u)*v; };
+  for (let y=0; y<H; y++) for (let x=0; x<W; x++){
+    let s = 0, a = .5, f = 1/24;
+    for (let o=0; o<5; o++){ s += a*vn(x*f, y*f); a *= .5; f *= 2; }
+    A[y*W + x] = s;
+  }
+  noiseA = A;
+}
+
+/* ---- 設定（この端末に保存） ---- */
+const layer = $('globeLayer'), cvE = $('earth'), off = document.createElement('canvas');
+const GS = {mode:'now', rot:'stop', zoom:1.6, auto:true, size:60, x:75, y:30};
+try { Object.assign(GS, JSON.parse(localStorage.getItem('wc-globe')) || {}); } catch(e){}
+if (/^#g-(now|past|fc)$/.test(location.hash)) GS.mode = location.hash.slice(3);   // 確認用：URL末尾に #g-fc など
+const saveG = () => { try { localStorage.setItem('wc-globe', JSON.stringify(GS)); } catch(e){} };
+let view = {...HOME}, cache = null, Dcss = 300;
+
+/* ---- 表示の準備：画面の各点が地球のどこか（回したり拡大したときだけ計算し直す） ---- */
+function buildCache(q){
+  const dpr = Math.min(devicePixelRatio||1, 2), S = Math.max(40, Math.round(Dcss * dpr * q));
+  const R = S/2 * .92 * GS.zoom, c0 = S/2, sp = Math.sin(view.lat*D2R), cp = Math.cos(view.lat*D2R), lon0 = view.lon*D2R;
+  const now = new Date(), doy = (Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()) - Date.UTC(now.getUTCFullYear(),0,0)) / 864e5;
+  const dec = -23.44*Math.cos(2*Math.PI/365*(doy+10)) * D2R, sLon = (12 - now.getUTCHours() - now.getUTCMinutes()/60) * 15 * D2R;
+  const sx3 = Math.cos(dec)*Math.cos(sLon), sy3 = Math.cos(dec)*Math.sin(sLon), sz3 = Math.sin(dec);
+  const n = S*S, re = cache && cache.n === n;                // 同じ大きさなら入れ物を使い回す（メモリ節約）
+  const pix = re ? cache.pix : new Int32Array(n), gi = re ? cache.gi : new Int32Array(n), ri = re ? cache.ri : new Int32Array(n), li = re ? cache.li : new Int32Array(n);
+  const fx = re ? cache.fx : new Float32Array(n), fy = re ? cache.fy : new Float32Array(n), base = re ? cache.base : new Uint8ClampedArray(n*3), day = re ? cache.day : new Float32Array(n);
+  let m = 0;
+  for (let py=0; py<S; py++){
+    const y = (c0 - py) / R;
+    for (let px=0; px<S; px++){
+      const dx = px - c0, dy = py - c0;
+      if (dx*dx + dy*dy > c0*c0) continue;                   // 丸い窓の外
+      const x = dx / R, rr = x*x + y*y;
+      if (rr > 1) continue;                                  // 地球の外（宇宙）
+      const z = Math.sqrt(1 - rr), sl = y*cp + z*sp, zz = -y*sp + z*cp;
+      const lat = Math.asin(sl), lon = lon0 + Math.atan2(x, zz);
+      const latD = lat/D2R, lonD = ((lon/D2R + 180) % 360 + 360) % 360 - 180;
+      const g = Math.min(TH-1, Math.max(0, (90 - latD)*4|0))*TW + Math.min(TW-1, (lonD + 180)*4|0);
+      const inR = latD > RG.s && latD < RG.n && lonD >= RG.w && lonD < RG.e;
+      const r = inR ? ((RG.n - latD)*RG.ppd|0)*RG.W + ((lonD - RG.w)*RG.ppd|0) : -1;
+      const l = inR ? ((LG.n - latD)*LG.ppd|0)*LG.W + ((lonD - LG.w)*LG.ppd|0) : -1;
+      const inF = latD >= FG.s && latD <= FG.n && lonD >= FG.w && lonD <= FG.e;
+      const cl = Math.cos(lat), dd = Math.max(0, Math.min(1, (cl*Math.cos(lon)*sx3 + cl*Math.sin(lon)*sy3 + sl*sz3 + .08) / .2));
+      const T = inR && rDay ? rDay : dayTex, N = inR && rDay ? rNight : nightTex, k = (inR && rDay ? r : g)*4, lit = .25 + .75*dd;
+      const edge = Math.pow(1 - z, 3) * 90;
+      base[m*3]   = (T[k]*lit*dd + N[k]*.9*(1-dd))*.92 + edge*.3;
+      base[m*3+1] = (T[k+1]*lit*dd + N[k+1]*.85*(1-dd))*.92 + edge*.6;
+      base[m*3+2] = (T[k+2]*lit*dd + N[k+2]*.7*(1-dd) + 18*(1-dd))*.92 + edge;
+      pix[m] = py*S + px; gi[m] = g; ri[m] = r; li[m] = l; day[m] = dd;
+      fx[m] = inF ? (lonD - FG.w)/FG.st : -1; fy[m] = inF ? (FG.n - latD)/FG.st : -1;
+      m++;
+    }
+  }
+  cache = {S, n, R, c0, sp, cp, lon0, m, pix, gi, ri, li, fx, fy, base, day, q};
+}
+
+/* ---- 雲を重ねて描く ---- */
+let ft = 0, pf = 0;                                          // 予報の時刻（時間）／過去の何枚目か
+function renderGlobe(){
+  if (!cache || !dayTex) return;
+  const {S, m, pix, gi, ri, li, fx, fy, base, day} = cache;
+  if (off.width !== S){ off.width = off.height = S; }
+  const octx = off.getContext('2d'), img = octx.createImageData(S, S), o = img.data;
+  const P = GS.mode === 'past' && past.length ? past[pf % past.length] : null;
+  const F = GS.mode === 'fc' && fc ? fc : null;
+  let h0 = 0, h1 = 0, ht = 0;
+  if (F){ h0 = Math.min(F.hours-1, Math.floor(ft)); h1 = Math.min(F.hours-1, h0+1); ht = ft - Math.floor(ft); }
+  const C = FG.C;
+  for (let i=0; i<m; i++){
+    let a = 0;
+    if (F){
+      const x = fx[i], y = fy[i];
+      if (x >= 0){
+        const x0 = Math.min(C-2, x|0), y0 = Math.min(FG.R-2, y|0), u = x - x0, v = y - y0, b0 = F.data[h0], b1 = F.data[h1], q = y0*C + x0;
+        const c0 = (b0[q]*(1-u) + b0[q+1]*u)*(1-v) + (b0[q+C]*(1-u) + b0[q+C+1]*u)*v;
+        const c1 = (b1[q]*(1-u) + b1[q+1]*u)*(1-v) + (b1[q+C]*(1-u) + b1[q+C+1]*u)*v;
+        const cc = c0 + (c1 - c0)*ht, nz = noiseA && li[i] >= 0 ? noiseA[li[i]] : .5;
+        const fade = Math.min(1, x, C-1-x, y, FG.R-1-y);    // 予報範囲の端はぼかす
+        const s = Math.max(0, Math.min(1, .5 + (nz - .5)*1.8 + (cc - .5)*1.1));   // 雲量が多いほど模様が埋まる
+        a = Math.pow(cc, .8) * (.25 + .7*s*s*(3 - 2*s)) * Math.max(0, fade);
+      }
+    } else if (P){
+      a = li[i] >= 0 ? P.A[li[i]] : (cloudA ? cloudA[gi[i]] : 0);
+    } else {
+      a = ri[i] >= 0 && rCloud ? rCloud[ri[i]] : (cloudA ? cloudA[gi[i]] : 0);
+    }
+    const j = pix[i]*4, b = i*3;
+    let r = base[b], g = base[b+1], bl = base[b+2];
+    if (a > 0){ a *= .9; const cv = 112 + 126*day[i]; r += (cv - r)*a; g += (cv - g)*a; bl += (cv + 6 + 8*(1-day[i]) - bl)*a; }
+    o[j] = r; o[j+1] = g; o[j+2] = bl; o[j+3] = 255;
+  }
+  octx.putImageData(img, 0, 0);
+  const dpr = Math.min(devicePixelRatio||1, 2), W = Math.round(Dcss*dpr);
+  if (cvE.width !== W){ cvE.width = cvE.height = W; }
+  const ctx = cvE.getContext('2d'), k = W / S, c0 = W/2, RR = cache.R * k;
+  ctx.clearRect(0,0,W,W);
+  ctx.save(); ctx.beginPath(); ctx.arc(c0,c0,c0,0,Math.PI*2); ctx.clip();
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(off, 0, 0, W, W);
+  if (RR < c0*1.05){                                         // 大気の光（地球の縁が窓の中に見えるとき）
+    const g = ctx.createRadialGradient(c0,c0,RR*.98,c0,c0,RR*1.08);
+    g.addColorStop(0,'rgba(140,180,230,.4)'); g.addColorStop(1,'rgba(140,180,230,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c0,c0,RR*1.08,0,Math.PI*2); ctx.moveTo(c0+RR,c0); ctx.arc(c0,c0,RR,0,Math.PI*2); ctx.fill('evenodd');
+  } else {                                                   // 拡大中はレンズの縁をうっすら
+    const g = ctx.createRadialGradient(c0,c0,c0*.85,c0,c0,c0);
+    g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(10,14,24,.45)');
+    ctx.fillStyle = g; ctx.fillRect(0,0,W,W);
+  }
+  const la = loc.lat*D2R, lo = loc.lon*D2R - cache.lon0;     // 設定地点の印
+  if (Math.cos(la)*Math.cos(lo)*cache.cp + Math.sin(la)*cache.sp > 0){
+    const mx = c0 + RR*Math.cos(la)*Math.sin(lo), my = c0 - RR*(Math.sin(la)*cache.cp - Math.cos(la)*Math.cos(lo)*cache.sp);
+    ctx.fillStyle = '#e48b7f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2*dpr;
+    ctx.beginPath(); ctx.arc(mx,my,5*dpr,0,7); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+  let cap;
+  if (GS.mode === 'fc') cap = F ? `雲の予報 ${fmtT(new Date(F.start + ft*3600e3))}（Open-Meteo）` : '予報を読み込み中…';
+  else if (GS.mode === 'past') cap = P ? `雲 ${fmtT(P.t)}（ひまわり9号）` : '過去の画像を読み込み中…';
+  else cap = cloudA ? `雲 ${cloudTime}（ひまわり・GOES・VIIRS）` : '雲画像を読み込み中…';
+  $('gcap').textContent = cap;
+}
+function drawEarth(q){ if (!dayTex) return; buildCache(q || 1); renderGlobe(); }
+
+/* ---- 位置と大きさ ---- */
+function autoPlace(){                                        // 自動：画面のおよそ4分の1の面積の円を、地球儀の区画の中心に
+  const sp = document.querySelector('.globe').getBoundingClientRect(), W = innerWidth, H = innerHeight;
+  let D = Math.sqrt(W*H/Math.PI);
+  D = Math.max(220, Math.min(D, Math.min(W, H)*.92));
+  const cx = Math.max(D/2 + 6, Math.min(W - D/2 - 6, sp.left + sp.width/2)), cy = Math.max(D/2 + 28, sp.top + sp.height/2);
+  return {D, cx, cy, scroll:true};
+}
+function placeGlobe(){
+  const W = innerWidth, H = innerHeight, mn = Math.min(W, H);
+  const p = GS.auto ? autoPlace() : {D: mn*GS.size/100, cx: W*GS.x/100, cy: H*GS.y/100, scroll:false};
+  // 自動配置では、画面がスクロールする向き（スマホ縦など）なら中身と一緒に動かす
+  const scrolls = p.scroll && getComputedStyle(document.body).overflowY === 'auto', st = scrolls ? document.body.scrollTop : 0, pos = scrolls ? 'absolute' : 'fixed';
+  const D = Math.round(p.D), changed = D !== Dcss;
+  Dcss = D;
+  Object.assign(layer.style, {left:(p.cx - D/2)+'px', top:(p.cy - D/2 + st)+'px', width:D+'px', height:D+'px', position:pos});
+  Object.assign($('gcap').style, {left:p.cx+'px', top:(p.cy - D/2 + Math.max(14, D*.07) + st)+'px', position:pos});
+  return changed;
+}
+function syncGlobeUI(){                                      // 設定画面のつまみを今の状態に合わせる
+  if (GS.auto){                                              // 自動配置のときは、今の見た目の値を表示
+    const p = autoPlace(), W = innerWidth, H = innerHeight;
+    GS.size = Math.round(p.D / Math.min(W,H) * 100); GS.x = Math.round(p.cx / W * 100); GS.y = Math.round(p.cy / H * 100);
+  }
+  setSeg('gMode', GS.mode); setSeg('gRot', GS.rot);
+  $('gSize').value = GS.size; $('oGSize').textContent = GS.auto ? '自動' : GS.size + '%';
+  $('gX').value = GS.x; $('oGX').textContent = GS.auto ? '自動' : GS.x + '%';
+  $('gY').value = GS.y; $('oGY').textContent = GS.auto ? '自動' : GS.y + '%';
+  $('gZoom').value = GS.zoom; $('oGZoom').textContent = GS.zoom.toFixed(1) + '倍'; fillRanges();
+}
+function relayout(){ placeGlobe(); drawEarth(1); }
+
+/* ---- 早送り再生（過去3時間・予報） ---- */
+let playT = null;
+function setMode(m){
+  GS.mode = m; saveG();
+  clearInterval(playT); playT = null; ft = 0; pf = 0;
+  renderGlobe();
+  if (m === 'past') loadPast().then(() => { if (GS.mode !== 'past') return; renderGlobe(); startPlay(); }).catch(() => {});
+  if (m === 'fc') loadFc().then(() => { if (GS.mode !== 'fc') return; if (!noiseA) makeNoise(); renderGlobe(); startPlay(); }).catch(() => { $('gcap').textContent = '予報を取得できませんでした'; });
+}
+function startPlay(){
+  clearInterval(playT);
+  let hold = 0;
+  playT = setInterval(() => {
+    if (document.hidden || spinning()) return;
+    if (hold > 0){ hold--; return; }
+    if (GS.mode === 'past'){
+      pf++; if (pf % past.length === past.length - 1) hold = 3;   // 最新の画像で少し止める
+    } else if (GS.mode === 'fc' && fc){
+      ft += .25; if (ft >= fc.hours - 1){ ft = 0; hold = 8; }      // 48時間を約20秒で
+    }
+    renderGlobe();
+  }, GS.mode === 'past' ? 600 : 100);
+}
+
+/* ---- 回す・拡大する（配置モードのときは、動かす・大きさを変える） ---- */
+let spin = null, vel = {lat:0, lon:0}, ptrs = new Map(), lastMove = 0, homeT = null, lastTap = 0, pinch0 = 0, zoomT = null, editing = false;
+const spinning = () => !!spin || ptrs.size > 0;
+const clampLat = v => Math.max(-80, Math.min(80, v));
+function setZoom(z){
+  GS.zoom = Math.max(1, Math.min(6, z)); saveG();
+  drawEarth(.45); clearTimeout(zoomT); zoomT = setTimeout(() => drawEarth(1), 250); scheduleHome();
+}
+function setSize(pct){                                       // 地球儀そのものの大きさ（画面の短い辺に対する直径の割合）
+  if (GS.auto){ syncGlobeUI(); GS.auto = false; }
+  GS.size = Math.max(15, Math.min(150, pct)); saveG();
+  placeGlobe(); drawEarth(.45); clearTimeout(zoomT); zoomT = setTimeout(() => drawEarth(1), 250);
+}
+function animate(){
+  if (spin) return;
+  let prev = performance.now();
+  const step = t => {
+    const dt = Math.min(50, t - prev); prev = t;
+    if (!ptrs.size){
+      view.lon += vel.lon*dt; view.lat = clampLat(view.lat + vel.lat*dt);
+      const f = Math.pow(.96, dt/16); vel.lon *= f; vel.lat *= f;
+    }
+    drawEarth(.45);
+    if (ptrs.size || Math.abs(vel.lon) + Math.abs(vel.lat) > .0005) spin = requestAnimationFrame(step);
+    else { spin = null; drawEarth(1); scheduleHome(); }
+  };
+  spin = requestAnimationFrame(step);
+}
+// 止めるモード：触ってから1分で日本に戻る／自動で回すモード：触ってから15秒で回転を再開
+function scheduleHome(){ clearTimeout(homeT); if (GS.rot === 'stop') homeT = setTimeout(goHome, 60000); }
+let autoT = null, lastUser = 0;
+function autoRotate(){
+  clearInterval(autoT); autoT = null;
+  if (GS.rot === 'stop') return;
+  const speed = {vslow:.6, slow:1.2, fast:3}[GS.rot] || 1.2;  // 1秒に何度回すか（10分・5分・2分で1周）
+  let prev = performance.now();
+  autoT = setInterval(() => {
+    const now = performance.now(), dt = Math.min(.5, (now - prev) / 1000); prev = now;
+    if (document.hidden || editing || spinning() || now - lastUser < 15000) return;
+    view.lon = (view.lon + speed*dt + 540) % 360 - 180;
+    view.lat += (HOME.lat - view.lat) * Math.min(1, dt*.5);   // 緯度は日本の高さへゆっくり戻す
+    drawEarth(.6);
+  }, speed < 1 ? 200 : 100);                                 // 描き直しは1秒に5〜10回（電池の消費を抑える）
+}
+function goHome(){
+  cancelAnimationFrame(spin); spin = null; vel = {lat:0, lon:0};
+  const s = {...view}, dLon = ((HOME.lon - s.lon + 540) % 360) - 180, t0 = performance.now();
+  if (Math.abs(dLon) < .01 && Math.abs(HOME.lat - s.lat) < .01) return;
+  const step = t => {
+    const k = Math.min(1, (t - t0) / 1800), e = k<.5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
+    view.lon = s.lon + dLon*e; view.lat = s.lat + (HOME.lat - s.lat)*e;
+    drawEarth(k < 1 ? .45 : 1);
+    if (k < 1) spin = requestAnimationFrame(step); else { spin = null; view = {...HOME}; }
+  };
+  spin = requestAnimationFrame(step);
+}
+const pdist = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+layer.addEventListener('pointerdown', e => {
+  const t = performance.now(); lastUser = t;
+  layer.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (ptrs.size === 2){ pinch0 = pdist(); vel = {lat:0, lon:0}; return; }
+  if (editing){
+    if (GS.auto){ syncGlobeUI(); GS.auto = false; placeGlobe(); }
+    return;
+  }
+  if (t - lastTap < 300){ goHome(); lastTap = 0; ptrs.clear(); return; }   // ダブルタップで日本へ
+  lastTap = t;
+  cancelAnimationFrame(spin); spin = null; clearTimeout(homeT);
+  vel = {lat:0, lon:0}; lastMove = t; layer.style.cursor = 'grabbing';
+  animate();
+});
+layer.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (ptrs.size === 2){                                      // 2本指：拡大縮小（配置モードでは地球儀の大きさ）
+    p.x = e.clientX; p.y = e.clientY;
+    const d = pdist();
+    if (pinch0 > 0){
+      if (editing) setSize(GS.size * d / pinch0);
+      else GS.zoom = Math.max(1, Math.min(6, GS.zoom * d / pinch0));
+      pinch0 = d;
+    }
+    return;
+  }
+  if (editing){                                              // 配置モード：ドラッグで移動
+    GS.x = Math.max(0, Math.min(100, GS.x + (e.clientX - p.x) / innerWidth * 100));
+    GS.y = Math.max(0, Math.min(100, GS.y + (e.clientY - p.y) / innerHeight * 100));
+    p.x = e.clientX; p.y = e.clientY; placeGlobe();
+    return;
+  }
+  const t = performance.now(), dt = Math.max(1, t - lastMove), k = 180/Math.PI/(Dcss/2*.92*GS.zoom);
+  const dLon = -(e.clientX - p.x)*k / Math.max(.3, Math.cos(view.lat*D2R)), dLat = (e.clientY - p.y)*k;
+  view.lon += dLon; view.lat = clampLat(view.lat + dLat);
+  vel = {lon: vel.lon*.6 + dLon/dt*.4, lat: vel.lat*.6 + dLat/dt*.4};
+  p.x = e.clientX; p.y = e.clientY; lastMove = t;
+});
+const endPtr = e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (editing){ saveG(); if (!ptrs.size) drawEarth(1); return; }
+  if (ptrs.size === 1){ pinch0 = 0; vel = {lat:0, lon:0}; saveG(); lastMove = performance.now(); return; }
+  if (performance.now() - lastMove > 80) vel = {lat:0, lon:0};   // 止めてから離したら回さない
+  layer.style.cursor = 'grab';
+};
+layer.addEventListener('pointerup', endPtr); layer.addEventListener('pointercancel', endPtr);
+layer.addEventListener('wheel', e => {
+  e.preventDefault(); lastUser = performance.now();
+  if (editing) setSize(GS.size * Math.exp(-e.deltaY * .001));
+  else setZoom(GS.zoom * Math.exp(-e.deltaY * .0015));
+}, {passive:false});
+
+/* ---- 設定画面 ---- */
+$('gMode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  setSeg('gMode', b.dataset.v); setMode(b.dataset.v);
+});
+$('gRot').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  GS.rot = b.dataset.v; saveG(); setSeg('gRot', GS.rot); lastUser = 0;
+  autoRotate();
+  if (GS.rot === 'stop') goHome(); else clearTimeout(homeT);
+});
+[['gSize','size'],['gX','x'],['gY','y']].forEach(([id,key]) => $(id).addEventListener('input', e => {
+  if (GS.auto){ syncGlobeUI(); GS.auto = false; }
+  GS[key] = +e.target.value; saveG(); syncGlobeUI();
+  if (placeGlobe()) { drawEarth(.45); clearTimeout(zoomT); zoomT = setTimeout(() => drawEarth(1), 250); }
+}));
+$('gZoom').addEventListener('input', e => { setZoom(+e.target.value); syncGlobeUI(); });
+$('gAuto').addEventListener('click', () => { GS.auto = true; GS.zoom = 1.6; saveG(); syncGlobeUI(); view = {...HOME}; relayout(); });
+$('gMove').addEventListener('click', () => {
+  $('sdlg').classList.remove('open');
+  editing = true; document.body.classList.add('gedit');
+  cancelAnimationFrame(spin); spin = null;
+});
+$('gDone').addEventListener('click', () => {
+  editing = false; document.body.classList.remove('gedit'); saveG(); drawEarth(1);
+  openSettings('globe');                                     // 配置が終わったら設定画面に戻る
+});
+
+async function initEarth(){
+  placeGlobe(); syncGlobeUI();
+  try { await loadBase(); } catch(e){ $('gcap').textContent = '地球画像を取得できませんでした'; return; }
+  drawEarth(1);
+  try { await loadClouds(); } catch(e){}
+  drawEarth(1);
+  setMode(GS.mode);
+  autoRotate();
+}
+initEarth();
+addEventListener('resize', relayout);
+// 画面が見えていない間は取得しない（無駄なアクセスを避ける）
+setInterval(async () => {
+  if (document.hidden) return;
+  try { await loadClouds(); } catch(e){}
+  if (GS.mode === 'past') { pastAt = 0; try { await loadPast(); } catch(e){} }
+  if (GS.mode === 'fc') { try { await loadFc(); } catch(e){} }
+  if (!spinning()) drawEarth(1);                             // 太陽の位置（昼夜）もここで更新
+}, 10*60*1000);
+
+/* ================= 更新・画面保護 ================= */
+loadWeather();
+setInterval(loadWeather, 15*60*1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadWeather(); wake(); } });
+setInterval(() => { $('app').style.transform = `translate(${Math.round(Math.random()*8-4)}px,${Math.round(Math.random()*8-4)}px)`; }, 10*60*1000);
+let lock = null;
+async function wake(){ try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); } } catch(e){} }
+document.addEventListener('click', wake);
+
+/* ================= 場所設定 ================= */
+const openDlg = () => { $('dlg').classList.add('open'); $('results').innerHTML=''; $('q').value=''; setTimeout(()=>$('q').focus(),50); };
+const closeDlg = () => $('dlg').classList.remove('open');
+const setLoc = l => { loc = l; saveLoc(); closeDlg(); loadWeather(true); drawEarth(); };
+$('credBtn').addEventListener('click', () => { openDlg(); setTimeout(() => document.querySelector('.credits').scrollIntoView(), 80); });
+
+/* ================= 表示の設定（色の濃さ・明るさ・板の濃さ） ================= */
+const DEF_SCHED = [{t:'07:00', b:100}, {t:'19:00', b:80}, {t:'23:00', b:45}];
+const DEF = {sat:100, bri:100, pan:26, schOn:false, sched:DEF_SCHED};
+const clone = o => JSON.parse(JSON.stringify(o));
+let tone = clone(DEF);
+try { Object.assign(tone, JSON.parse(localStorage.getItem('wc-tone')) || {}); } catch(e){}
+const toMin = t => { const [h,m] = String(t).split(':').map(Number); return (h||0)*60 + (m||0); };
+// 今の時刻に当てはまる設定（その時刻を過ぎた中で最も遅いもの。朝より前は前日の最後の設定）
+function activeSlot(){
+  const list = tone.sched.slice().sort((a,b) => toMin(a.t) - toMin(b.t));
+  if (!list.length) return null;
+  const d = new Date(), now = d.getHours()*60 + d.getMinutes();
+  let s = list[list.length-1];
+  for (const x of list) if (toMin(x.t) <= now) s = x;
+  return s;
+}
+let shownBri = null;                                           // 実際に表示中の明るさ（ゆっくり近づける）
+function targetBri(){ const s = tone.schOn && activeSlot(); return s ? s.b : tone.bri; }
+function paintTone(){
+  const b = shownBri == null ? targetBri() : shownBri;
+  $('tone').classList.toggle('on', tone.sat !== 100 || Math.round(b) !== 100);   // 初期値のときは処理を省いて電池を節約
+  $('tone').style.setProperty('--tf', `saturate(${tone.sat/100}) brightness(${b/100})`);
+}
+let fadeT = null;
+function fadeTone(){                                           // 明るさが切り替わるときは約1分かけてゆっくり
+  clearInterval(fadeT);
+  const goal = targetBri();
+  if (shownBri == null || Math.abs(goal - shownBri) < .5){ shownBri = goal; paintTone(); return; }
+  const step = (goal - shownBri) / 60;
+  fadeT = setInterval(() => {
+    shownBri += step;
+    if ((step > 0 && shownBri >= goal) || (step < 0 && shownBri <= goal)){ shownBri = goal; clearInterval(fadeT); }
+    paintTone();
+  }, 1000);
+}
+function save(){ try { localStorage.setItem('wc-tone', JSON.stringify(tone)); } catch(e){} }
+function applyTone(immediate){
+  document.documentElement.style.setProperty('--panel', `rgba(28,32,40,${tone.pan/100})`);
+  $('sSat').value = tone.sat; $('oSat').textContent = tone.sat + '%';
+  $('sBri').value = tone.bri; $('oBri').textContent = tone.bri + '%';
+  $('sPan').value = tone.pan; $('oPan').textContent = tone.pan + '%';
+  $('schOn').checked = tone.schOn; $('schBody').hidden = !tone.schOn;
+  $('sBri').disabled = tone.schOn; $('sBri').closest('.sl').classList.toggle('off', tone.schOn); $('briNote').hidden = !tone.schOn;
+  const a = activeSlot();
+  $('schNow').textContent = tone.schOn && a ? `いまは ${a.t} からの設定（明るさ ${a.b}%）を使っています。` : '';
+  document.querySelectorAll('.srow').forEach(r => r.classList.toggle('now', tone.schOn && a === tone.sched[+r.dataset.i]));
+  if (immediate) { clearInterval(fadeT); shownBri = targetBri(); paintTone(); } else fadeTone();
+  fillRanges();
+  save();
+}
+function renderSched(){
+  $('schList').innerHTML = tone.sched.map((s,i) => `<div class="srow" data-i="${i}">
+      <input type="time" value="${/^\d{2}:\d{2}$/.test(s.t) ? s.t : '00:00'}" aria-label="開始時刻">
+      <input class="rg" type="range" min="30" max="120" step="5" value="${+s.b || 100}" aria-label="明るさ">
+      <output>${+s.b || 100}%</output>
+      <button type="button" aria-label="この時間を削除">×</button></div>`).join(''); fillRanges();
+}
+$('schList').addEventListener('input', e => {
+  const r = e.target.closest('.srow'); if (!r) return; const s = tone.sched[+r.dataset.i];
+  if (e.target.type === 'range'){ s.b = +e.target.value; r.querySelector('output').textContent = s.b + '%'; applyTone(true); }
+  if (e.target.type === 'time' && e.target.value){ s.t = e.target.value; applyTone(true); }
+});
+$('schList').addEventListener('click', e => {
+  if (!e.target.matches('button')) return;
+  tone.sched.splice(+e.target.closest('.srow').dataset.i, 1); renderSched(); applyTone(true);
+});
+$('schAdd').addEventListener('click', () => { tone.sched.push({t:'12:00', b:100}); renderSched(); applyTone(true); });
+$('schOn').addEventListener('change', e => { tone.schOn = e.target.checked; applyTone(true); });
+[['sSat','sat'],['sBri','bri'],['sPan','pan']].forEach(([id,key]) => $(id).addEventListener('input', e => { tone[key] = +e.target.value; applyTone(true); }));
+$('sReset').addEventListener('click', () => { tone = clone(DEF); renderSched(); applyTone(true); });
+setInterval(() => applyTone(false), 30000);                   // 30秒ごとに時刻を確認
+/* ---- 設定画面の操作 ---- */
+function setSeg(id, v){ $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', b.dataset.v === v)); }
+function fillRanges(){                                       // スライダーの「選んだところまで」の色
+  document.querySelectorAll('#sdlg input.rg').forEach(el => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'));
+}
+function showTab(name){
+  document.querySelectorAll('#sdlg .tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  document.querySelectorAll('#sdlg .tabp').forEach(p => p.hidden = p.dataset.tab !== name);
+  $('sdlg').querySelector('.sbody').scrollTop = 0;
+}
+function openSettings(tab){
+  syncGlobeUI(); applyTone(true);
+  // 横向きのときは、地球儀と反対側にパネルを出して、地球儀を見ながら調整できるようにする
+  const r = $('globeLayer').getBoundingClientRect();
+  $('sdlg').classList.toggle('left', r.left + r.width/2 > innerWidth/2);
+  if (tab) showTab(tab);
+  $('sdlg').classList.add('open'); fillRanges();
+}
+const closeSettings = () => $('sdlg').classList.remove('open');
+$('setBtn').addEventListener('click', () => openSettings());
+$('sClose').addEventListener('click', closeSettings);
+$('sdlg').addEventListener('click', e => { if (e.target.id === 'sdlg') closeSettings(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+$('sdlg').querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); });
+$('sdlg').addEventListener('input', fillRanges);
+// ＋－ボタン：押すたびに少しずつ。押し続けると連続で動く
+let stpT = null;
+const stepOnce = b => {
+  const el = $(b.dataset.for); if (el.disabled) return;
+  const v = Math.max(+el.min, Math.min(+el.max, +el.value + (+b.dataset.d) * (+el.step || 1)));
+  if (v === +el.value) return;
+  el.value = v; el.dispatchEvent(new Event('input', {bubbles:true}));
+};
+$('sdlg').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.stp'); if (!b) return;
+  e.preventDefault(); stepOnce(b);
+  clearInterval(stpT); let n = 0;
+  stpT = setInterval(() => { if (++n > 4) stepOnce(b); }, 90);
+});
+['pointerup','pointercancel','pointerleave'].forEach(ev => $('sdlg').addEventListener(ev, () => clearInterval(stpT)));
+$('sdlg').addEventListener('keydown', e => { const b = e.target.closest('.stp'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); stepOnce(b); } });
+renderSched(); applyTone(true);
+$('place').addEventListener('click', openDlg);
+$('place').addEventListener('keydown', e => { if (e.key==='Enter') openDlg(); });
+$('close').addEventListener('click', closeDlg);
+$('dlg').addEventListener('click', e => { if (e.target.id==='dlg') closeDlg(); });
+$('sform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('q').value.trim(); if (!q) return;
+  $('results').innerHTML = '<li>検索中…</li>';
+  try {
+    const j = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=ja&format=json`)).json();
+    const list = j.results || [];
+    if (!list.length) { $('results').innerHTML = '<li>見つかりませんでした</li>'; return; }
+    $('results').innerHTML = list.map((p,i) => `<li data-i="${i}">${esc(p.name)} <small>${esc([p.admin1,p.country].filter(Boolean).join('、'))}</small></li>`).join('');
+    $('results').onclick = ev => {
+      const li = ev.target.closest('li[data-i]'); if (!li) return;
+      const p = list[li.dataset.i]; setLoc({name:p.name, lat:p.latitude, lon:p.longitude});
+    };
+  } catch(err) { $('results').innerHTML = '<li>検索に失敗しました</li>'; }
+});
+$('geo').addEventListener('click', () => {
+  if (!navigator.geolocation) { $('results').innerHTML = '<li>この端末では使えません</li>'; return; }
+  $('results').innerHTML = '<li>現在地を取得中…</li>';
+  navigator.geolocation.getCurrentPosition(
+    p => setLoc({name:'現在地', lat:+p.coords.latitude.toFixed(4), lon:+p.coords.longitude.toFixed(4)}),
+    () => { $('results').innerHTML = '<li>現在地を取得できませんでした（http接続では使えない場合があります）。都市名で検索してください。</li>'; },
+    {timeout:10000}
+  );
+});
+
+}
+// ホーム画面に追加したとき、電波が弱くても開けるようにする（https のときだけ有効）
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
