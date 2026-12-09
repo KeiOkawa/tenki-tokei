@@ -403,7 +403,8 @@ input.rg:disabled{opacity:.5}
 </div>
 
 <script>
-{
+// 全体を関数で包む（Safari 16 では { } の中に書いた関数から、同じ { } の中の const が見えなくなる不具合があるため）
+(function(){
 const $ = id => document.getElementById(id);
 const WD = ['日','月','火','水','木','金','土'];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1495,7 +1496,7 @@ $('geo').addEventListener('click', () => {
 
 // 以前の版のパスワード情報が端末に残っていれば消す（パスワード機能は廃止）
 try { localStorage.removeItem('wc-pass'); localStorage.removeItem('wc-passfail'); sessionStorage.removeItem('wc-unlocked'); } catch(e){}
-}
+})();
 // ホーム画面に追加したとき、電波が弱くても開けるようにする（https のときだけ有効）
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
