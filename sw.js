@@ -1,7 +1,7 @@
 // ホーム画面に追加したアプリを、電波が弱いときでも開けるようにするための仕組み（Service Worker）
 // ・アプリ本体（このフォルダのファイル）だけを端末に保存する。天気や雲のデータは保存しない
 // ・まずネットから最新版を取りに行き、つながらないときだけ保存しておいた版を使う（更新がすぐ反映される）
-const CACHE = 'tenki-tokei-v6';
+const CACHE = 'tenki-tokei-v7';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
