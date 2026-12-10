@@ -87,10 +87,16 @@ h3{margin:0 0 .6em;font-size:2vh;font-size:clamp(14px,2vh,20px);font-weight:700;
 .hours,.week{min-height:0;overflow:hidden}
 .hrow{flex:none;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-top:.8vh;--n:8}
 .hrow::-webkit-scrollbar{display:none}
+.hrow{position:relative}
+.hrow .rain{position:absolute;left:0;top:0;height:100%;pointer-events:none;z-index:0}   /* 雨量の山（背景） */
+.rleg{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-right:6px;white-space:nowrap}
+.rleg i{display:inline-block;width:34px;height:10px;border-radius:3px;background:linear-gradient(90deg,rgba(157,191,216,.25),rgba(95,149,234,.75))}
+.rleg[hidden]{display:none}
 .h{flex:0 0 calc(100% / var(--n));scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:.2vh 0;border-radius:12px;position:relative}
 .h.nd{border-left:1px solid rgba(255,255,255,.25)}
 .h .dl{font-size:.78em;color:#e3cf9e;font-weight:700;margin-right:.12em}   /* 日付は時刻の前に小さく（行を増やさない） */
 .h.cur{background:rgba(255,255,255,.1)}
+.h{z-index:1}   /* 文字やアイコンは雨量の山より手前に */
 .h .t{font-size:2.15vh;font-size:clamp(13px,2.15vh,23px);line-height:1.15;color:var(--sub);white-space:nowrap}
 .h.cur .t{color:#fff;font-weight:700}
 .h svg{width:5.85vh;width:clamp(30px,5.85vh,66px);height:auto}
@@ -275,6 +281,7 @@ input.rg:disabled{opacity:.5}
   <section class="hours card">
     <div class="hhead">
       <h3>1時間ごとの予報（48時間）</h3>
+      <span class="rleg" id="rleg" hidden title="青い山の高さが1時間あたりの雨量です（8mm以上で最大）">雨量 弱<i></i>強</span>
       <button class="nav" id="hPrev" type="button" aria-label="前の時間へ">‹</button>
       <button class="nav" id="hNext" type="button" aria-label="次の時間へ">›</button>
     </div>
@@ -500,7 +507,7 @@ async function loadWeather(force){
   lastFetch = Date.now();
   const u = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}`
     + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m`
-    + `&hourly=temperature_2m,precipitation_probability,weather_code,is_day`
+    + `&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day`
     + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`
     + `&timezone=auto&forecast_days=7&wind_speed_unit=ms`;
   try {
@@ -518,6 +525,38 @@ async function loadWeather(force){
 }
 
 setTimeout(() => loadWeather(), 0);   // 最初の取得（ほかの部分の準備に失敗しても天気は出す）
+
+/* 1時間ごとの予報の背景に、雨量（mm/時）のなめらかな山を描く。
+   ・高さは雨量に応じて（弱い雨も見えるよう平方根で。8mm/時 以上で枠いっぱい）
+   ・山の中は雨の色。上（＝雨量が多い所）ほど濃い青になるグラデーション
+   ・線は行き過ぎ（0未満に沈む・山が膨らむ）が出ない滑らかな曲線（単調3次補間） */
+function rainChart(mm){
+  if (!mm.length || Math.max.apply(null, mm) < .05) return '';
+  const N = mm.length, W = N*100, H = 100, top = 8;
+  const xs = mm.map((v,i) => i*100 + 50), ys = mm.map(v => H - Math.min(1, Math.sqrt(Math.max(0, v) / 8)) * (H - top));
+  xs.unshift(0); ys.unshift(ys[0]); xs.push(W); ys.push(ys[ys.length-1]);   // 左右の端まで伸ばす
+  const n = xs.length, d = [], m = new Array(n).fill(0);
+  for (let k=0; k<n-1; k++) d.push((ys[k+1]-ys[k]) / (xs[k+1]-xs[k]));
+  m[0] = d[0]; m[n-1] = d[n-2];
+  for (let k=1; k<n-1; k++) m[k] = d[k-1]*d[k] <= 0 ? 0 : (d[k-1]+d[k]) / 2;
+  for (let k=0; k<n-1; k++){
+    if (d[k] === 0){ m[k] = 0; m[k+1] = 0; continue; }
+    const a = m[k]/d[k], b = m[k+1]/d[k], s = a*a + b*b;
+    if (s > 9){ const t = 3/Math.sqrt(s); m[k] = t*a*d[k]; m[k+1] = t*b*d[k]; }
+  }
+  let line = `M${xs[0]},${ys[0].toFixed(1)}`;
+  for (let k=0; k<n-1; k++){
+    const h3 = (xs[k+1]-xs[k]) / 3;
+    line += `C${(xs[k]+h3).toFixed(1)},${(ys[k]+m[k]*h3).toFixed(1)} ${(xs[k+1]-h3).toFixed(1)},${(ys[k+1]-m[k+1]*h3).toFixed(1)} ${xs[k+1]},${ys[k+1].toFixed(1)}`;
+  }
+  return `<svg class="rain" style="width:calc(100% * ${N} / var(--n))" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="rg" gradientUnits="userSpaceOnUse" x1="0" y1="${H}" x2="0" y2="${top}">
+      <stop offset="0" stop-color="#9dbfd8" stop-opacity=".16"/>
+      <stop offset=".45" stop-color="#86b2e0" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#5f95ea" stop-opacity=".62"/></linearGradient></defs>
+    <path d="${line}L${W},${H}L0,${H}Z" fill="url(#rg)"/>
+    <path d="${line}" fill="none" stroke="#a9c9ec" stroke-opacity=".85" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
 
 function render(w){
   const c = w.current, dl = w.daily;
@@ -550,7 +589,8 @@ function render(w){
       ${icon(h.weather_code[i], h.is_day[i]).replace('viewBox="0 0 100 100"', 'viewBox="5 5 90 90"')}
       <div class="tp num">${Math.round(h.temperature_2m[i])}°</div>
       <div class="pr num${pr===0?' zero':''}">${pr}%</div></div>`;
-  }).join('');
+  }).join('') + rainChart(hs.map(i => nz(h.precipitation && h.precipitation[i], 0)));
+  $('rleg').hidden = !$('hours').querySelector('.rain');   // 雨が無い間は凡例も出さない
   $('hours').scrollLeft = keep;
   updNav();
 
@@ -881,14 +921,17 @@ async function loadBase(){
     rDay = pixels(RG.W,RG.H,[[rd,0,RG.W]]); rNight = pixels(RG.W,RG.H,[[rn,0,RG.W]]);
   } catch(e){}
 }
-// ひまわりの最新の撮影時刻を探す（配信は1〜2時間遅れ。データの無い時刻は小さな空の画像が返る）
+// ひまわりの最新の撮影時刻を探す（配信は1〜2時間遅れ）。
+// 最新の時刻は、NASA側で画像が途中までしか届いていないことがあるため、
+// 日本を含む広い範囲（北緯・南緯50度、東経100〜180度）がほぼ全部写っている時刻だけを使う
+const filled = px => { let n = 0; for (let j=3; j<px.length; j+=4) if (px[j] >= 10) n++; return n / (px.length/4); };
 async function findHimaTime(){
   const t0 = Math.floor(Date.now() / 600000) * 600000;
   for (let k=3; k<=24; k++){
     const t = new Date(t0 - k*600000);
     try {
-      const b = await (await fetch(wms(HIMA,'30,130,40,140',32,32,'png','&TIME='+isoT(t)))).blob();
-      if (b.size > 300) return t;
+      const img = await loadImg(wms(HIMA,'-50,100,50,180',40,50,'png','&TIME='+isoT(t)));
+      if (filled(pixels(40,50,[[img,0,40]])) > .97) return t;
     } catch(e){ return null; }
   }
   return null;
@@ -914,12 +957,35 @@ async function loadViirs(){
 // 約62度より遠い所は次の衛星へ、どの静止衛星からも約75度より遠い所は極軌道衛星へなめらかに切り替える
 async function loadClouds(){
   hiTime = await findHimaTime();
-  const bust = '&_=' + Math.floor(Date.now()/600000), hiT = hiTime ? '&TIME=' + isoT(hiTime) : bust;
+  const bust = '&_=' + Math.floor(Date.now()/600000);
+  let hiT = hiTime ? '&TIME=' + isoT(hiTime) : bust;
   const G = GEO.map(() => new Uint8Array(TW*TH));
-  await Promise.all([
-    ...GEO.map((g,i) => geoInto(g.layer, g.spans, i ? bust : hiT, G[i]).catch(() => G[i].fill(255))),
-    loadViirs().catch(() => {})
-  ]);
+  const miss = a => { let n = 0; for (let k=0; k<a.length; k++) if (a[k] === 255) n++; return n / a.length; };
+  const getGeo = async (g, i) => {
+    if (i === 0 && hiTime){
+      // ひまわり：最新の時刻でも、画像がほとんど空で返ることがある（NASA側の配信途中）。
+      // 写っている範囲が普段（世界の約27%）より明らかに少なければ、10分ずつ前の画像に替える
+      for (let k=0; k<4; k++){
+        const t = new Date(hiTime.getTime() - k*600000), x = '&TIME=' + isoT(t);
+        try {
+          const out = new Uint8Array(TW*TH);
+          await geoInto(g.layer, g.spans, x, out);
+          if (miss(out) < .8){ G[0] = out; hiTime = t; hiT = x; return true; }
+        } catch(e){ await new Promise(r => setTimeout(r, 1500)); }
+      }
+      G[0].fill(255); return false;
+    }
+    for (let a=0; a<2; a++){                                 // 失敗したら少し待ってもう一度
+      try { await geoInto(g.layer, g.spans, i ? bust : hiT, G[i]); return true; }
+      catch(e){ await new Promise(r => setTimeout(r, 1500)); }
+    }
+    G[i].fill(255); return false;
+  };
+  const ok = await Promise.all([...GEO.map(getGeo), loadViirs().catch(() => {})]);
+  if (!ok[0]){                                               // 日本周辺を写すひまわりが取れなかった
+    setTimeout(() => loadClouds().then(() => { if (!spinning()) drawEarth(1); }).catch(() => {}), 60000);   // 1分後にやり直す
+    if (cloudA) return;                                      // 前の雲をそのまま表示しておく（欠けた画像に替えない）
+  }
   const A = new Float32Array(TW*TH), cosL = GEO.map(g => { const c = new Float32Array(TW); for (let x=0; x<TW; x++) c[x] = Math.cos(((x+.5)/4 - 180 - g.sub)*D2R); return c; });
   const VW = (VZ.e - VZ.w)*4, c62 = Math.cos(62*D2R), c75 = Math.cos(75*D2R);
   for (let y=0; y<TH; y++){
@@ -961,6 +1027,7 @@ async function loadPast(){
   const res = await Promise.all(list.map(async t => {
     try {
       const px = pixels(LG.W,LG.H,[[await loadImg(wms(HIMA,box(LG),LG.W,LG.H,'png','&TIME='+isoT(t))),0,LG.W]]);
+      if (filled(px) < .95) return null;                     // 途中までしか届いていない画像は使わない
       const A = new Float32Array(LG.W*LG.H); let any = false;
       for (let i=0, j=0; i<A.length; i++, j+=4){
         if (px[j+3] < 10) continue; any = true;
