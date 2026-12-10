@@ -87,15 +87,15 @@ h3{margin:0 0 .6em;font-size:2vh;font-size:clamp(14px,2vh,20px);font-weight:700;
 .hours,.week{min-height:0;overflow:hidden}
 .hrow{flex:none;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-top:.8vh;--n:8}
 .hrow::-webkit-scrollbar{display:none}
-.h{flex:0 0 calc(100% / var(--n));scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:.6vh 0;border-radius:12px;position:relative}
+.h{flex:0 0 calc(100% / var(--n));scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:.2vh 0;border-radius:12px;position:relative}
 .h.nd{border-left:1px solid rgba(255,255,255,.25)}
-.h .dl{font-size:1.5vh;font-size:clamp(11px,1.5vh,15px);color:#e3cf9e;font-weight:700;height:1.3em;white-space:nowrap}
+.h .dl{font-size:.78em;color:#e3cf9e;font-weight:700;margin-right:.12em}   /* 日付は時刻の前に小さく（行を増やさない） */
 .h.cur{background:rgba(255,255,255,.1)}
-.h .t{font-size:1.75vh;font-size:clamp(12px,1.75vh,19px);color:var(--sub);white-space:nowrap}
+.h .t{font-size:2.15vh;font-size:clamp(13px,2.15vh,23px);line-height:1.15;color:var(--sub);white-space:nowrap}
 .h.cur .t{color:#fff;font-weight:700}
-.h svg{width:4vh;width:clamp(24px,4vh,46px);height:auto}
-.h .tp{font-size:2.7vh;font-size:clamp(16px,2.7vh,30px);font-weight:500}
-.h .pr{font-size:1.6vh;font-size:clamp(11px,1.6vh,16px);color:var(--rain);font-weight:600;height:1.3em}
+.h svg{width:5.85vh;width:clamp(30px,5.85vh,66px);height:auto}
+.h .tp{font-size:3.5vh;font-size:clamp(19px,3.5vh,40px);line-height:1.1;font-weight:600}
+.h .pr{font-size:2vh;font-size:clamp(12px,2vh,20px);line-height:1.1;color:var(--rain);font-weight:600}
 .h .pr.zero{color:rgba(255,255,255,.35)}
 
 /* 地球儀 */
@@ -243,7 +243,7 @@ input.rg:disabled{opacity:.5}
   .globe{height:96vw}
   body{overflow-x:hidden}
   .hours{min-height:30vh}.week{min-height:52vh}
-  .h .t{font-size:13px}.h .tp{font-size:18px}.h .pr{font-size:11px}.h .dl{font-size:11px}
+  .h .t{font-size:14px}.h .tp{font-size:21px}.h .pr{font-size:13px}.h svg{width:34px}.h .dl{display:block;font-size:11px;margin:0}
   .stats{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:1vh}
   .w{grid-template-columns:4.2em 2.2em 2.8em 1.9em minmax(30px,1fr) 1.9em}
   .w .cn{display:none}
@@ -546,9 +546,8 @@ function render(w){
     if (hr===0 && n>0) dayNo++;
     const dl = n===0 ? '今日' : hr===0 ? (dayNo===1 ? '明日' : `${m}/${d}`) : '';
     return `<div class="h${n===0?' cur':''}${hr===0&&n>0?' nd':''}">
-      <div class="dl">${dl}</div>
-      <div class="t num">${n===0?'いま':hr+'時'}</div>
-      ${icon(h.weather_code[i], h.is_day[i])}
+      <div class="t num">${n>0 && dl ? `<span class="dl">${dl}</span>` : ''}${n===0?'いま':hr+'時'}</div>
+      ${icon(h.weather_code[i], h.is_day[i]).replace('viewBox="0 0 100 100"', 'viewBox="5 5 90 90"')}
       <div class="tp num">${Math.round(h.temperature_2m[i])}°</div>
       <div class="pr num${pr===0?' zero':''}">${pr}%</div></div>`;
   }).join('');
