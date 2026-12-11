@@ -1116,11 +1116,15 @@ function buildCache(q){
 
 /* ---- 雲を重ねて描く ---- */
 let ft = 0, pf = 0;                                          // 予報の時刻（時間）／過去の何枚目か
+let offImg = null, offImgFor = null;                                        // 地球儀の描画用の入れ物（使い回す）
 function renderGlobe(){
   if (!cache || !dayTex) return;
   const {S, m, pix, gi, ri, li, fx, fy, base, day} = cache;
   if (off.width !== S){ off.width = off.height = S; }
-  const octx = off.getContext('2d'), img = octx.createImageData(S, S), o = img.data;
+  const octx = off.getContext('2d');
+  if (!offImg || offImg.width !== S){ offImg = null; offImg = octx.createImageData(S, S); }   // 毎回作らず使い回す（古いiPadのメモリ不足対策）
+  const img = offImg, o = img.data;
+  if (offImgFor !== cache){ o.fill(0); offImgFor = cache; }  // 拡大率などが変わったら前の絵を消す
   const P = GS.mode === 'past' && past.length ? past[pf % past.length] : null;
   const F = GS.mode === 'fc' && fc ? fc : null;
   let h0 = 0, h1 = 0, ht = 0;
