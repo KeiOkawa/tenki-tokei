@@ -1544,10 +1544,18 @@ $('sform').addEventListener('submit', async e => {
   const q = $('q').value.trim(); if (!q) return;
   $('results').innerHTML = '<li>検索中…</li>';
   try {
-    const j = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=ja&format=json`)).json();
-    const list = j.results || [];
+    // 「横浜」だけだと同名の小さな地名しか出ないので、「横浜市」でも一緒に探して人口の多い順に並べる
+    const qs = [q];                                          // 「東京」は「東京都」、「京都」は「京都市」でないと出ない
+    if (!/[市町村区]$/.test(q)) qs.push(q + '市');
+    if (!/[都道府県市町村区]$/.test(q)) qs.push(q + '都', q + '府');
+    const res = await Promise.all(qs.map(s => fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(s)}&count=10&language=ja&format=json`).then(r => r.json()).catch(() => ({}))));
+    const seen = {}, all = [];
+    res.forEach(j => (j.results || []).forEach(p => { if (!seen[p.id]){ seen[p.id] = 1; all.push(p); } }));
+    all.forEach((p, i) => { p._o = i; });
+    all.sort((a, b) => ((b.population || 0) - (a.population || 0)) || (a._o - b._o));
+    const list = all.slice(0, 10);
     if (!list.length) { $('results').innerHTML = '<li>見つかりませんでした</li>'; return; }
-    $('results').innerHTML = list.map((p,i) => `<li data-i="${i}">${esc(p.name)} <small>${esc([p.admin1,p.country].filter(Boolean).join('、'))}</small></li>`).join('');
+    $('results').innerHTML = list.map((p,i) => `<li data-i="${i}">${esc(p.name)} <small>${esc([p.admin1, p.admin2 && p.admin2 !== p.name ? p.admin2 : '', p.country].filter(Boolean).join('、'))}</small></li>`).join('');
     $('results').onclick = ev => {
       const li = ev.target.closest('li[data-i]'); if (!li) return;
       const p = list[li.dataset.i]; setLoc({name:p.name, lat:p.latitude, lon:p.longitude});
