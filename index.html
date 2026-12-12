@@ -99,7 +99,8 @@ h3{margin:0 0 .6em;font-size:2vh;font-size:clamp(14px,2vh,20px);font-weight:700;
 .dlab small{font-weight:400;color:var(--sub);font-size:.85em;margin-left:.35em}
 .dlab .sun{color:var(--sun)}.dlab .sat{color:var(--sat)}
 .rleg{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-right:6px;white-space:nowrap}
-.rleg i{display:inline-block;width:34px;height:10px;border-radius:3px;background:linear-gradient(90deg,rgba(157,191,216,.25),rgba(95,149,234,.75))}
+.rleg{gap:3px}
+.rleg i{display:inline-block;width:14px;height:10px;border-radius:2px;opacity:.85}
 .rleg[hidden]{display:none}
 .h{flex:0 0 calc(100% / var(--n));scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:.2vh 0;border-radius:12px;position:relative}
 .h.nd{border-left:1px solid rgba(255,255,255,.25)}
@@ -124,6 +125,10 @@ h3{margin:0 0 .6em;font-size:2vh;font-size:clamp(14px,2vh,20px);font-weight:700;
 .tmr button:active{transform:scale(.96)}
 .tmr .tleft{font-size:1.45em;font-weight:500;color:#e9d9b4;min-width:3.4em}
 .tmr .tend{color:var(--sub);white-space:nowrap}
+#tAlarm .panel{text-align:center;width:min(360px,100%)}
+#tAlarm h2{font-size:26px;margin:4px 0 6px}
+#tAlarm .hint{font-size:15px;margin:0}
+.tbig{font-size:56px;line-height:1.1}
 
 /* 地球儀 */
 /* 地球儀は他の情報の下に重なる独立した層。#app は地球儀の上を触れるように透過させる */
@@ -303,7 +308,7 @@ input.rg:disabled{opacity:.5}
   <section class="hours card">
     <div class="hhead">
       <h3>1時間ごとの予報（48時間）</h3>
-      <span class="rleg" id="rleg" hidden title="青い山の高さが1時間あたりの雨量です（8mm以上で最大）">雨量 弱<i></i>強</span>
+      <span class="rleg" id="rleg" hidden title="山の高さと色が1時間あたりの雨量です（30mm以上で最大）">雨量<i style="background:#9dbfd8"></i>2<i style="background:#6aa6ec"></i>5<i style="background:#3b6fe0"></i>10<i style="background:#e8cf5a"></i>20<i style="background:#ee8a4c"></i>mm</span>
       <button class="nav" id="hPrev" type="button" aria-label="前の時間へ">‹</button>
       <button class="nav" id="hNext" type="button" aria-label="次の時間へ">›</button>
     </div>
@@ -436,7 +441,7 @@ input.rg:disabled{opacity:.5}
           <p class="hint">地球儀は指でスライドすると回り、2本指で拡大・縮小できます。ダブルタップで日本に戻ります。</p>
         </div>
       </section>
-      <p class="hint foot">設定はこの端末に保存されます。（版 v16）</p>
+      <p class="hint foot">設定はこの端末に保存されます。（版 v17）</p>
     </div>
   </div>
 </div>
@@ -449,6 +454,14 @@ input.rg:disabled{opacity:.5}
     <form class="row" id="tfAt"><input id="tAt" type="time" style="color-scheme:dark"><button type="submit">開始</button></form>
     <p class="hint">今より前の時刻にすると、翌日のその時刻に鳴ります。</p>
     <div class="row" style="margin-top:12px"><button type="button" id="tdClose" style="margin-left:auto">閉じる</button></div>
+  </div>
+</div>
+<div id="tAlarm" class="modal" role="alertdialog" aria-modal="true" aria-labelledby="tAlT">
+  <div class="panel">
+    <div class="tbig" aria-hidden="true">⏰</div>
+    <h2 id="tAlT">時間になりました</h2>
+    <p class="hint" id="tAlSub"></p>
+    <button type="button" id="tAlOk" class="primary" style="margin-top:14px">確認</button>
   </div>
 </div>
 <div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
@@ -593,13 +606,28 @@ async function loadWeather(force){
 setTimeout(() => loadWeather(), 0);   // 最初の取得（ほかの部分の準備に失敗しても天気は出す）
 
 /* 1時間ごとの予報の背景に、雨量（mm/時）のなめらかな山を描く。
-   ・高さは雨量に応じて（弱い雨も見えるよう平方根で。8mm/時 以上で枠いっぱい）
-   ・山の中は雨の色。上（＝雨量が多い所）ほど濃い青になるグラデーション
+   ・高さは雨量に応じて（弱い雨も見えるよう平方根で。30mm/時 以上で枠いっぱい）
+   ・山の中は雨量の段階ごとの色（RAIN_STEPS）。境目の高さでくっきり切り替わる
    ・線は行き過ぎ（0未満に沈む・山が膨らむ）が出ない滑らかな曲線（単調3次補間） */
+// 雨量の段階と色（2mmから段階的に変わる）。山の高さは 30mm/時 で枠いっぱい（弱い雨も見えるよう平方根）
+const RAIN_MAX = 30;
+const RAIN_STEPS = [            // [ここから(mm), 色, 濃さ]
+  [0,  '#9dbfd8', .26],         // 2mm未満：うすい水色
+  [2,  '#6aa6ec', .48],         // 2〜5mm：青
+  [5,  '#3b6fe0', .62],         // 5〜10mm：濃い青
+  [10, '#e8cf5a', .66],         // 10〜20mm：黄
+  [20, '#ee8a4c', .74]          // 20mm以上：オレンジ
+];
+const rainLv = v => Math.min(1, Math.sqrt(Math.max(0, v) / RAIN_MAX));
+// 高さ（＝雨量）の境目でくっきり色が切り替わるグラデーション
+const rainStops = () => RAIN_STEPS.map((s, k) => {
+  const a = rainLv(s[0]).toFixed(4), b = k + 1 < RAIN_STEPS.length ? rainLv(RAIN_STEPS[k+1][0]).toFixed(4) : 1;
+  return `<stop offset="${a}" stop-color="${s[1]}" stop-opacity="${s[2]}"/><stop offset="${b}" stop-color="${s[1]}" stop-opacity="${s[2]}"/>`;
+}).join('');
 function rainChart(mm){
   if (!mm.length || Math.max.apply(null, mm) < .05) return '';
   const N = mm.length, W = N*100, H = 100, top = 8;
-  const xs = mm.map((v,i) => i*100 + 50), ys = mm.map(v => H - Math.min(1, Math.sqrt(Math.max(0, v) / 8)) * (H - top));
+  const xs = mm.map((v,i) => i*100 + 50), ys = mm.map(v => H - rainLv(v) * (H - top));
   xs.unshift(0); ys.unshift(ys[0]); xs.push(W); ys.push(ys[ys.length-1]);   // 左右の端まで伸ばす
   const n = xs.length, d = [], m = new Array(n).fill(0);
   for (let k=0; k<n-1; k++) d.push((ys[k+1]-ys[k]) / (xs[k+1]-xs[k]));
@@ -616,10 +644,7 @@ function rainChart(mm){
     line += `C${(xs[k]+h3).toFixed(1)},${(ys[k]+m[k]*h3).toFixed(1)} ${(xs[k+1]-h3).toFixed(1)},${(ys[k+1]-m[k+1]*h3).toFixed(1)} ${xs[k+1]},${ys[k+1].toFixed(1)}`;
   }
   return `<svg class="rain" style="width:calc(100% * ${N} / var(--n))" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <defs><linearGradient id="rg" gradientUnits="userSpaceOnUse" x1="0" y1="${H}" x2="0" y2="${top}">
-      <stop offset="0" stop-color="#9dbfd8" stop-opacity=".16"/>
-      <stop offset=".45" stop-color="#86b2e0" stop-opacity=".34"/>
-      <stop offset="1" stop-color="#5f95ea" stop-opacity=".62"/></linearGradient></defs>
+    <defs><linearGradient id="rg" gradientUnits="userSpaceOnUse" x1="0" y1="${H}" x2="0" y2="${top}">${rainStops()}</linearGradient></defs>
     <path d="${line}L${W},${H}L0,${H}Z" fill="url(#rg)"/>
     <path d="${line}" fill="none" stroke="#a9c9ec" stroke-opacity=".85" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
@@ -1738,7 +1763,8 @@ const saveSnd = () => { try { localStorage.setItem('wc-tsnd', JSON.stringify(tSe
 }));
 syncSndUI();
 const fmtLeft = ms => { const s = Math.ceil(ms/1000), h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60; return h ? `${h}:${p2(m)}:${p2(x)}` : `${m}:${p2(x)}`; };
-function tSave(){ try { if (tEndAt) localStorage.setItem('wc-timer', JSON.stringify({end:tEndAt})); else localStorage.removeItem('wc-timer'); } catch(e){} }
+let tLabel = '';
+function tSave(){ try { if (tEndAt) localStorage.setItem('wc-timer', JSON.stringify({end:tEndAt, label:tLabel})); else localStorage.removeItem('wc-timer'); } catch(e){} }
 function tShow(){
   const run = tEndAt > 0;
   $('tPick').hidden = run; $('tRun').hidden = !run;
@@ -1750,17 +1776,29 @@ function tUpd(){
   if (left <= 0) { tRing(); return; }
   $('tLeft').textContent = fmtLeft(left);
 }
-function tStart(ms){
+function tStart(ms, label){
   unlockAudio();
-  tEndAt = Date.now() + ms; tSave(); tShow();
+  tEndAt = Date.now() + ms; tLabel = label || ''; tSave(); tShow();
   clearInterval(tIv); tIv = setInterval(tUpd, 250);
 }
 function tCancel(){ tEndAt = 0; tSave(); clearInterval(tIv); tShow(); }
-function tRing(){ tCancel(); beep(); }   // 音だけ鳴らして、ボタンの表示に戻す（画面は変えない）
+// 時間になったら「時間になりました」を出す。「確認」を押すまで残す（開き直しても残る）
+function tDone(end, label){
+  const e = new Date(end);
+  $('tAlSub').textContent = `${label ? label + '・' : ''}${e.getHours()}:${p2(e.getMinutes())}`;
+  $('tAlarm').classList.add('open');
+  try { localStorage.setItem('wc-timer-done', JSON.stringify({end, label})); } catch(x){}
+}
+function tRing(){ const end = tEndAt, label = tLabel; tCancel(); beep(); tDone(end, label); }
+$('tAlOk').addEventListener('click', () => {
+  $('tAlarm').classList.remove('open');
+  if (master) { try { master.disconnect(); } catch(e){} }        // 鳴っている途中なら音も止める
+  try { localStorage.removeItem('wc-timer-done'); } catch(e){}
+});
 
 $('tPick').addEventListener('click', e => {
   const b = e.target.closest('button[data-m]'); if (!b) return;
-  tStart(+b.dataset.m * 60000);
+  tStart(+b.dataset.m * 60000, `${b.dataset.m}分のタイマー`);
 });
 $('tCancel').addEventListener('click', tCancel);
 const closeT = () => $('tdlg').classList.remove('open');
@@ -1775,20 +1813,22 @@ $('tfMin').addEventListener('submit', e => {
   e.preventDefault();
   const m = Math.round(+$('tMin').value);
   if (!(m >= 1 && m <= 1440)) { $('tMin').focus(); return; }
-  closeT(); $('tMin').blur(); tStart(m * 60000);
+  closeT(); $('tMin').blur(); tStart(m * 60000, `${m}分のタイマー`);
 });
 $('tfAt').addEventListener('submit', e => {
   e.preventDefault();
   const v = /^(\d{1,2}):(\d{2})/.exec($('tAt').value); if (!v) { $('tAt').focus(); return; }
   const t = new Date(); t.setHours(+v[1], +v[2], 0, 0);
   if (t.getTime() <= Date.now()) t.setDate(t.getDate() + 1);
-  closeT(); $('tAt').blur(); tStart(t.getTime() - Date.now());
+  closeT(); $('tAt').blur(); tStart(t.getTime() - Date.now(), `${+v[1]}:${v[2]} のタイマー`);
 });
-// 開き直したとき：動いていたタイマーを続ける。閉じている間に終わっていたら、何もせず消す
+// 開き直したとき：動いていたタイマーを続ける。閉じている間に終わっていたら（音は鳴らさず）「時間になりました」を出す
 try {
   const s = JSON.parse(localStorage.getItem('wc-timer'));
-  if (s && s.end > Date.now()) { tEndAt = s.end; tIv = setInterval(tUpd, 250); }
-  else localStorage.removeItem('wc-timer');
+  if (s && s.end > Date.now()) { tEndAt = s.end; tLabel = s.label || ''; tIv = setInterval(tUpd, 250); }
+  else if (s && s.end) { localStorage.removeItem('wc-timer'); tDone(s.end, s.label || ''); }
+  const d = JSON.parse(localStorage.getItem('wc-timer-done'));
+  if (d && d.end) tDone(d.end, d.label || '');
 } catch(e){}
 tShow();
 
