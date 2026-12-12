@@ -1,12 +1,15 @@
 // ホーム画面に追加したアプリを、端末に保存した本体からすぐ起動するための仕組み（Service Worker）
 // ・アプリ本体（このフォルダのファイル）は端末に保存し、起動するときは常に端末の中の版を使う（ネットを待たない）
-// ・起動したあと裏でネットに新しい版がないか見に行き、あれば保存しておく（次に開いたときから新しい版になる）
+// ・起動したあと裏でネットに新しい版がないか見に行き、あれば保存しておく
+// ・新しい版を取りに行くときは、ブラウザの一時保存（最大10分古いことがある）を通さず、必ずサーバーから取る
 // ・天気や雲のデータは保存しない（毎回ネットから最新を取る）
-const CACHE = 'tenki-tokei-v13';
+const CACHE = 'tenki-tokei-v14';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
@@ -16,12 +19,12 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // 天気・雲・フォントなど外部のデータには関わらない
-  const update = fetch(e.request).then(function (res) {
+  const update = fetch(url.href, { cache: 'no-cache' }).then(function (res) {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); }
     return res;
   });
   e.respondWith(
-    caches.match(e.request).then(function (saved) {
+    caches.match(e.request, { ignoreSearch: true }).then(function (saved) {
       if (saved) { e.waitUntil(update.catch(function () {})); return saved; }   // 端末の版ですぐ起動、更新は裏で
       return update.catch(function () { return caches.match('./index.html'); });  // 初回や未保存のファイルだけネットから
     })
