@@ -88,7 +88,16 @@ h3{margin:0 0 .6em;font-size:2vh;font-size:clamp(14px,2vh,20px);font-weight:700;
 .hrow{flex:none;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-top:.8vh;--n:8}
 .hrow::-webkit-scrollbar{display:none}
 .hrow{position:relative}
-.hrow .rain{position:absolute;left:0;top:0;height:100%;pointer-events:none;z-index:0}   /* 雨量の山（背景） */
+.hrow .rain{position:absolute;left:0;top:var(--dbh);height:calc(100% - var(--dbh));pointer-events:none;z-index:0}   /* 雨量の山（背景） */
+/* 今日・明日・明後日の帯：時刻の上に1行。文字はスライドしても左端に残り、次の日が来ると押し出されて入れ替わる */
+.hrow{--dbh:max(22px,2.9vh);padding-top:var(--dbh)}
+.dband{position:absolute;left:0;top:0;height:var(--dbh);pointer-events:none;z-index:2}
+.dseg{position:absolute;top:0;bottom:0}
+.dseg+.dseg,.dseg.nd{border-left:1px solid rgba(255,255,255,.25)}
+.dlab{position:-webkit-sticky;position:sticky;left:0;display:inline-block;padding:0 .7em;line-height:var(--dbh);white-space:nowrap;
+  font-size:1.75vh;font-size:clamp(12px,1.75vh,18px);font-weight:700;color:#e3cf9e}
+.dlab small{font-weight:400;color:var(--sub);font-size:.85em;margin-left:.35em}
+.dlab .sun{color:var(--sun)}.dlab .sat{color:var(--sat)}
 .rleg{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-right:6px;white-space:nowrap}
 .rleg i{display:inline-block;width:34px;height:10px;border-radius:3px;background:linear-gradient(90deg,rgba(157,191,216,.25),rgba(95,149,234,.75))}
 .rleg[hidden]{display:none}
@@ -424,7 +433,7 @@ input.rg:disabled{opacity:.5}
           <p class="hint">地球儀は指でスライドすると回り、2本指で拡大・縮小できます。ダブルタップで日本に戻ります。</p>
         </div>
       </section>
-      <p class="hint foot">設定はこの端末に保存されます。（版 v14）</p>
+      <p class="hint foot">設定はこの端末に保存されます。（版 v15）</p>
     </div>
   </div>
 </div>
@@ -632,18 +641,28 @@ function render(w){
   let i0 = h.time.findIndex(t => t.slice(0,13) === key); if (i0 < 0) i0 = 0;
   const hs = []; for (let i = i0; i < h.time.length && hs.length < 48; i++) hs.push(i);
   const keep = $('hours').scrollLeft;
-  let dayNo = 0;
+  // 日ごとのまとまり（今日・明日・明後日）を作って、時刻の上の帯にする
+  const segs = [];
+  hs.forEach((i, n) => {
+    const ds = h.time[i].slice(0,10);
+    if (!segs.length || segs[segs.length-1].ds !== ds) segs.push({ds, start:n, len:0});
+    segs[segs.length-1].len++;
+  });
+  const NAMES = ['今日','明日','明後日'], N = hs.length;
+  const band = `<div class="dband" style="width:calc(100% * ${N} / var(--n))">` + segs.map((s, k) => {
+    const [y,m,d] = s.ds.split('-').map(Number), wd = new Date(y,m-1,d).getDay();
+    const name = NAMES[k] || `${m}/${d}`;
+    const sub = s.len >= 3 ? `<small>${m}/${d}（<span class="${wd===0?'sun':wd===6?'sat':''}">${WD[wd]}</span>）</small>` : '';   // 短い日は名前だけ
+    return `<div class="dseg" style="left:${(s.start/N*100).toFixed(4)}%;width:${(s.len/N*100).toFixed(4)}%"><span class="dlab">${name}${sub}</span></div>`;
+  }).join('') + '</div>';
   $('hours').innerHTML = hs.map((i,n) => {
     const pr = nz(h.precipitation_probability[i], 0), hr = +h.time[i].slice(11,13);
-    const m = +h.time[i].slice(5,7), d = +h.time[i].slice(8,10);
-    if (hr===0 && n>0) dayNo++;
-    const dl = n===0 ? '今日' : hr===0 ? (dayNo===1 ? '明日' : `${m}/${d}`) : '';
     return `<div class="h${n===0?' cur':''}${hr===0&&n>0?' nd':''}">
-      <div class="t num">${n>0 && dl ? `<span class="dl">${dl}</span>` : ''}${n===0?'いま':hr+'時'}</div>
+      <div class="t num">${n===0?'いま':hr+'時'}</div>
       ${icon(h.weather_code[i], h.is_day[i]).replace('viewBox="0 0 100 100"', 'viewBox="5 5 90 90"')}
       <div class="tp num">${Math.round(h.temperature_2m[i])}°</div>
       <div class="pr num${pr===0?' zero':''}">${pr}%</div></div>`;
-  }).join('') + rainChart(hs.map(i => nz(h.precipitation && h.precipitation[i], 0)));
+  }).join('') + band + rainChart(hs.map(i => nz(h.precipitation && h.precipitation[i], 0)));
   $('rleg').hidden = !$('hours').querySelector('.rain');   // 雨が無い間は凡例も出さない
   $('hours').scrollLeft = keep;
   updNav();
