@@ -1,22 +1,29 @@
-﻿// ホーム画面に追加したアプリを、電波が弱いときでも開けるようにするための仕組み（Service Worker）
-// ・アプリ本体（このフォルダのファイル）だけを端末に保存する。天気や雲のデータは保存しない
-// ・まずネットから最新版を取りに行き、つながらないときだけ保存しておいた版を使う（更新がすぐ反映される）
-const CACHE = 'tenki-tokei-v9';
+﻿// ホーム画面に追加したアプリを、端末に保存した本体からすぐ起動するための仕組み（Service Worker）
+// ・アプリ本体（このフォルダのファイル）は端末に保存し、起動するときは常に端末の中の版を使う（ネットを待たない）
+// ・起動したあと裏でネットに新しい版がないか見に行き、あれば保存しておく（次に開いたときから新しい版になる）
+// ・天気や雲のデータは保存しない（毎回ネットから最新を取る）
+const CACHE = 'tenki-tokei-v10';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
 });
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
 });
-self.addEventListener('fetch', e => {
+self.addEventListener('fetch', function (e) {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;   // 天気・雲・フォントなど外部のデータには関わらない
+  const update = fetch(e.request).then(function (res) {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); }
+    return res;
+  });
   e.respondWith(
-    fetch(e.request).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
-      return res;
-    }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
+    caches.match(e.request).then(function (saved) {
+      if (saved) { e.waitUntil(update.catch(function () {})); return saved; }   // 端末の版ですぐ起動、更新は裏で
+      return update.catch(function () { return caches.match('./index.html'); });  // 初回や未保存のファイルだけネットから
+    })
   );
 });
