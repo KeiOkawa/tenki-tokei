@@ -103,6 +103,19 @@ h3{margin:0 0 .6em;font-size:2vh;font-size:clamp(14px,2vh,20px);font-weight:700;
 .h .tp{font-size:3.5vh;font-size:clamp(19px,3.5vh,40px);line-height:1.1;font-weight:600}
 .h .pr{font-size:2vh;font-size:clamp(12px,2vh,20px);line-height:1.1;color:var(--rain);font-weight:600}
 .h .pr.zero{color:rgba(255,255,255,.35)}
+/* タイマー（1時間予報の下に小さく） */
+.tmr{flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:.8vh;padding-top:.8vh;border-top:1px solid var(--edge);font-size:1.7vh;font-size:clamp(12px,1.7vh,17px)}
+.tmr .tl{color:var(--sub);font-weight:700;white-space:nowrap;margin-right:2px}
+.tmr .tg{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tmr .tg[hidden]{display:none}
+.tmr button{min-height:30px;height:30px;padding:0 .85em;border-radius:999px;font-size:inherit;line-height:1;background:rgba(255,255,255,.1);border:1px solid var(--edge);color:#fff;white-space:nowrap}
+.tmr button:active{transform:scale(.96)}
+.tmr .tleft{font-size:1.45em;font-weight:500;color:#e9d9b4;min-width:3.4em}
+.tmr .tend{color:var(--sub);white-space:nowrap}
+#tAlarm .panel{text-align:center}
+#tAlarm.open{animation:tring 1.2s steps(1) infinite}
+@keyframes tring{50%{background:rgba(120,60,40,.55)}}
+.tbig{font-size:64px;line-height:1.1}
 
 /* 地球儀 */
 /* 地球儀は他の情報の下に重なる独立した層。#app は地球儀の上を触れるように透過させる */
@@ -286,6 +299,15 @@ input.rg:disabled{opacity:.5}
       <button class="nav" id="hNext" type="button" aria-label="次の時間へ">›</button>
     </div>
     <div class="hrow" id="hours" tabindex="0" aria-label="1時間ごとの予報。左右にスライドできます"></div>
+    <div class="tmr" id="tmr">
+      <span class="tl">⏱ タイマー</span>
+      <span class="tg" id="tPick">
+        <button type="button" data-m="3">3分</button><button type="button" data-m="10">10分</button><button type="button" data-m="15">15分</button><button type="button" data-m="30">30分</button><button type="button" data-m="60">60分</button><button type="button" id="tCus">時間指定</button>
+      </span>
+      <span class="tg" id="tRun" hidden>
+        <span class="tleft num" id="tLeft" aria-live="off"></span><span class="tend" id="tEnd"></span><button type="button" id="tCancel">取消</button>
+      </span>
+    </div>
   </section>
 
   <section class="week card">
@@ -383,6 +405,25 @@ input.rg:disabled{opacity:.5}
       </section>
       <p class="hint foot">設定はこの端末に保存されます。</p>
     </div>
+  </div>
+</div>
+<div id="tdlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="tdlgT">
+  <div class="panel">
+    <h2 id="tdlgT">タイマーの時間指定</h2>
+    <div class="gl">何分後に鳴らす</div>
+    <form class="row" id="tfMin"><input id="tMin" type="number" inputmode="numeric" min="1" max="1440" placeholder="例：45"><span style="align-self:center">分</span><button type="submit">開始</button></form>
+    <div class="gl" style="margin-top:16px">時刻で鳴らす</div>
+    <form class="row" id="tfAt"><input id="tAt" type="time" style="color-scheme:dark"><button type="submit">開始</button></form>
+    <p class="hint">今より前の時刻にすると、翌日のその時刻に鳴ります。</p>
+    <div class="row" style="margin-top:12px"><button type="button" id="tdClose" style="margin-left:auto">閉じる</button></div>
+  </div>
+</div>
+<div id="tAlarm" class="modal" role="alertdialog" aria-modal="true" aria-labelledby="tAlT">
+  <div class="panel">
+    <div class="tbig" aria-hidden="true">⏰</div>
+    <h2 id="tAlT">タイマー終了</h2>
+    <p class="hint" id="tAlSub"></p>
+    <button type="button" id="tAlOk" class="primary" style="margin-top:14px">止める</button>
   </div>
 </div>
 <div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
@@ -1571,6 +1612,101 @@ $('geo').addEventListener('click', () => {
     {timeout:10000}
   );
 });
+
+/* ================= タイマー ================= */
+// 終了時刻で管理する（画面が裏に回って時間がずれても、戻ったときに正しく残り時間を出せる）。端末に保存するので開き直しても続く
+let tEndAt = 0, tLabel = '', tIv = null, beepIv = null, ringOff = null, actx = null;
+function unlockAudio(){       // iPadは「ボタンを押したとき」にしか音の準備ができないので、開始ボタンで準備しておく
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    if (!actx) actx = new AC();
+    if (actx.state === 'suspended') actx.resume();
+    const s = actx.createBufferSource(); s.buffer = actx.createBuffer(1, 1, 22050); s.connect(actx.destination); s.start(0);
+  } catch(e){}
+}
+function beep(){              // ピピピッ（3回）
+  if (!actx) return;
+  try {
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime + .02;
+    [0, .22, .44].forEach(function(dt){
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, t0+dt);
+      g.gain.exponentialRampToValueAtTime(0.4, t0+dt+.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0+dt+.16);
+      o.connect(g); g.connect(actx.destination); o.start(t0+dt); o.stop(t0+dt+.18);
+    });
+  } catch(e){}
+}
+const fmtLeft = ms => { const s = Math.ceil(ms/1000), h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60; return h ? `${h}:${p2(m)}:${p2(x)}` : `${m}:${p2(x)}`; };
+function tSave(){ try { if (tEndAt) localStorage.setItem('wc-timer', JSON.stringify({end:tEndAt, label:tLabel})); else localStorage.removeItem('wc-timer'); } catch(e){} }
+function tShow(){
+  const run = tEndAt > 0;
+  $('tPick').hidden = run; $('tRun').hidden = !run;
+  if (run){ const e = new Date(tEndAt); $('tEnd').textContent = `${e.getHours()}:${p2(e.getMinutes())} に終了`; tUpd(); }
+}
+function tUpd(){
+  if (!tEndAt) return;
+  const left = tEndAt - Date.now();
+  if (left <= 0) { tRing(); return; }
+  $('tLeft').textContent = fmtLeft(left);
+}
+function tStart(ms, label){
+  unlockAudio(); tStopRing();
+  tEndAt = Date.now() + ms; tLabel = label; tSave(); tShow();
+  clearInterval(tIv); tIv = setInterval(tUpd, 250);
+}
+function tCancel(){ tEndAt = 0; tSave(); clearInterval(tIv); tShow(); }
+function tRing(){
+  const label = tLabel;
+  tEndAt = 0; tSave(); clearInterval(tIv); tShow();
+  $('tAlSub').textContent = label;
+  $('tAlarm').classList.add('open');
+  beep(); clearInterval(beepIv); beepIv = setInterval(beep, 1000);
+  clearTimeout(ringOff); ringOff = setTimeout(tStopRing, 3*60*1000);   // 止めなくても3分で鳴りやむ
+}
+function tStopRing(){ clearInterval(beepIv); clearTimeout(ringOff); $('tAlarm').classList.remove('open'); }
+
+$('tPick').addEventListener('click', e => {
+  const b = e.target.closest('button[data-m]'); if (!b) return;
+  tStart(+b.dataset.m * 60000, `${b.dataset.m}分のタイマー`);
+});
+$('tCancel').addEventListener('click', tCancel);
+$('tAlOk').addEventListener('click', tStopRing);
+$('tAlarm').addEventListener('click', tStopRing);    // 画面のどこを触っても止まる
+const closeT = () => $('tdlg').classList.remove('open');
+$('tCus').addEventListener('click', () => {
+  const d = new Date(Date.now() + 60*60000);
+  if (!$('tAt').value) $('tAt').value = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  $('tdlg').classList.add('open');
+});
+$('tdClose').addEventListener('click', closeT);
+$('tdlg').addEventListener('click', e => { if (e.target.id === 'tdlg') closeT(); });
+$('tfMin').addEventListener('submit', e => {
+  e.preventDefault();
+  const m = Math.round(+$('tMin').value);
+  if (!(m >= 1 && m <= 1440)) { $('tMin').focus(); return; }
+  closeT(); $('tMin').blur(); tStart(m * 60000, `${m}分のタイマー`);
+});
+$('tfAt').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = /^(\d{1,2}):(\d{2})/.exec($('tAt').value); if (!v) { $('tAt').focus(); return; }
+  const t = new Date(); t.setHours(+v[1], +v[2], 0, 0);
+  if (t.getTime() <= Date.now()) t.setDate(t.getDate() + 1);
+  closeT(); $('tAt').blur(); tStart(t.getTime() - Date.now(), `${+v[1]}:${v[2]} のタイマー`);
+});
+// 開き直したとき：動いていたタイマーを続ける。閉じている間に終わっていたら（10分以内なら）知らせる
+try {
+  const s = JSON.parse(localStorage.getItem('wc-timer'));
+  if (s && s.end) {
+    tLabel = s.label || '';
+    if (s.end > Date.now()) { tEndAt = s.end; tIv = setInterval(tUpd, 250); }
+    else if (Date.now() - s.end < 10*60000) { tEndAt = s.end; }
+    else localStorage.removeItem('wc-timer');
+  }
+} catch(e){}
+tShow();
 
 // 以前の版のパスワード情報が端末に残っていれば消す（パスワード機能は廃止）
 try { localStorage.removeItem('wc-pass'); localStorage.removeItem('wc-passfail'); sessionStorage.removeItem('wc-unlocked'); } catch(e){}
