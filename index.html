@@ -424,7 +424,7 @@ input.rg:disabled{opacity:.5}
           <p class="hint">地球儀は指でスライドすると回り、2本指で拡大・縮小できます。ダブルタップで日本に戻ります。</p>
         </div>
       </section>
-      <p class="hint foot">設定はこの端末に保存されます。</p>
+      <p class="hint foot">設定はこの端末に保存されます。（版 v14）</p>
     </div>
   </div>
 </div>
@@ -1772,7 +1772,27 @@ tShow();
 try { localStorage.removeItem('wc-pass'); localStorage.removeItem('wc-passfail'); sessionStorage.removeItem('wc-unlocked'); } catch(e){}
 })();
 // ホーム画面に追加したとき、電波が弱くても開けるようにする（https のときだけ有効）
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// iPadのホーム画面アプリは、開き直しても前の画面に戻るだけで読み込み直さないことが多い。
+// そこで、画面に戻ったときと1時間ごとに新しい版を確認し、届いたら自動で読み込み直す（タイマー中は終わるまで待つ）
+(function(){
+  if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
+  var hadCtrl = !!navigator.serviceWorker.controller, reloading = false;
+  navigator.serviceWorker.register('sw.js').then(function(reg){
+    var check = function(){ reg.update().catch(function(){}); };
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') check(); });
+    setInterval(check, 60*60*1000);
+  }).catch(function(){});
+  function timerRunning(){ try { var s = JSON.parse(localStorage.getItem('wc-timer')); return !!(s && s.end > Date.now()); } catch(e){ return false; } }
+  function reloadSoon(){
+    if (reloading) return;
+    if (timerRunning()) { setTimeout(reloadSoon, 15000); return; }   // タイマーの音が鳴らなくならないよう、終わってから
+    reloading = true; location.reload();
+  }
+  navigator.serviceWorker.addEventListener('controllerchange', function(){
+    if (!hadCtrl) { hadCtrl = true; return; }      // 初めて入れたときは読み込み直さない
+    reloadSoon();
+  });
+})();
 </script>
 </body>
 </html>
