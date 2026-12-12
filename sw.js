@@ -3,7 +3,7 @@
 // ・起動したあと裏でネットに新しい版がないか見に行き、あれば保存しておく
 // ・新しい版を取りに行くときは、ブラウザの一時保存（最大10分古いことがある）を通さず、必ずサーバーから取る
 // ・天気や雲のデータは保存しない（毎回ネットから最新を取る）
-const CACHE = 'tenki-tokei-v15';
+const CACHE = 'tenki-tokei-v16';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
