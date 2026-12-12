@@ -99,8 +99,10 @@ h3{margin:0 0 .6em;font-size:2vh;font-size:clamp(14px,2vh,20px);font-weight:700;
 .dlab small{font-weight:400;color:var(--sub);font-size:.85em;margin-left:.35em}
 .dlab .sun{color:var(--sun)}.dlab .sat{color:var(--sat)}
 .rleg{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-right:6px;white-space:nowrap}
-.rleg{gap:3px}
-.rleg i{display:inline-block;width:14px;height:10px;border-radius:2px;opacity:.85}
+.rbar{position:relative;display:inline-block;width:130px;height:28px;margin:0 4px}
+.rbar i{position:absolute;left:0;right:0;top:4px;height:9px;border-radius:3px}
+.rbar b{position:absolute;top:14px;transform:translateX(-50%);font-size:10.5px;font-weight:400;line-height:12px;color:var(--sub)}
+.rbar b::before{content:"";position:absolute;left:50%;top:-5px;width:1px;height:4px;background:rgba(255,255,255,.45)}
 .rleg[hidden]{display:none}
 .h{flex:0 0 calc(100% / var(--n));scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:.2vh 0;border-radius:12px;position:relative}
 .h.nd{border-left:1px solid rgba(255,255,255,.25)}
@@ -308,7 +310,7 @@ input.rg:disabled{opacity:.5}
   <section class="hours card">
     <div class="hhead">
       <h3>1時間ごとの予報（48時間）</h3>
-      <span class="rleg" id="rleg" hidden title="山の高さと色が1時間あたりの雨量です（30mm以上で最大）">雨量<i style="background:#9dbfd8"></i>2<i style="background:#6aa6ec"></i>5<i style="background:#3b6fe0"></i>10<i style="background:#e8cf5a"></i>20<i style="background:#ee8a4c"></i>mm</span>
+      <span class="rleg" id="rleg" hidden title="山の高さと色が1時間あたりの雨量です（30mm以上で最大）"></span>
       <button class="nav" id="hPrev" type="button" aria-label="前の時間へ">‹</button>
       <button class="nav" id="hNext" type="button" aria-label="次の時間へ">›</button>
     </div>
@@ -441,7 +443,7 @@ input.rg:disabled{opacity:.5}
           <p class="hint">地球儀は指でスライドすると回り、2本指で拡大・縮小できます。ダブルタップで日本に戻ります。</p>
         </div>
       </section>
-      <p class="hint foot">設定はこの端末に保存されます。（版 v17）</p>
+      <p class="hint foot">設定はこの端末に保存されます。（版 v18）</p>
     </div>
   </div>
 </div>
@@ -607,23 +609,30 @@ setTimeout(() => loadWeather(), 0);   // 最初の取得（ほかの部分の準
 
 /* 1時間ごとの予報の背景に、雨量（mm/時）のなめらかな山を描く。
    ・高さは雨量に応じて（弱い雨も見えるよう平方根で。30mm/時 以上で枠いっぱい）
-   ・山の中は雨量の段階ごとの色（RAIN_STEPS）。境目の高さでくっきり切り替わる
+   ・山の中は雨量に合わせて色が変わるグラデーション（RAIN_GRAD）
    ・線は行き過ぎ（0未満に沈む・山が膨らむ）が出ない滑らかな曲線（単調3次補間） */
-// 雨量の段階と色（2mmから段階的に変わる）。山の高さは 30mm/時 で枠いっぱい（弱い雨も見えるよう平方根）
+// 雨量の色（2mmあたりから変わっていく）。山の高さは 30mm/時 で枠いっぱい（弱い雨も見えるよう平方根）
 const RAIN_MAX = 30;
-const RAIN_STEPS = [            // [ここから(mm), 色, 濃さ]
-  [0,  '#9dbfd8', .26],         // 2mm未満：うすい水色
-  [2,  '#6aa6ec', .48],         // 2〜5mm：青
-  [5,  '#3b6fe0', .62],         // 5〜10mm：濃い青
-  [10, '#e8cf5a', .66],         // 10〜20mm：黄
-  [20, '#ee8a4c', .74]          // 20mm以上：オレンジ
+const RAIN_GRAD = [             // [雨量(mm), 色, 濃さ]：この間をなめらかにつなぐ
+  [0,   '#9dbfd8', .22],        // 弱い雨：うすい水色
+  [1,   '#9dbfd8', .30],
+  [2.5, '#6aa6ec', .48],        // 2mmあたりから青へ
+  [6,   '#3b6fe0', .62],        // 5mm前後：濃い青
+  [12,  '#e8cf5a', .66],        // 10mm前後：黄
+  [22,  '#ee8a4c', .74],        // 20mm前後：オレンジ
+  [30,  '#e5604a', .80]         // 30mm：赤みのあるオレンジ
 ];
+const RAIN_TICKS = [2, 5, 10, 20];
 const rainLv = v => Math.min(1, Math.sqrt(Math.max(0, v) / RAIN_MAX));
-// 高さ（＝雨量）の境目でくっきり色が切り替わるグラデーション
-const rainStops = () => RAIN_STEPS.map((s, k) => {
-  const a = rainLv(s[0]).toFixed(4), b = k + 1 < RAIN_STEPS.length ? rainLv(RAIN_STEPS[k+1][0]).toFixed(4) : 1;
-  return `<stop offset="${a}" stop-color="${s[1]}" stop-opacity="${s[2]}"/><stop offset="${b}" stop-color="${s[1]}" stop-opacity="${s[2]}"/>`;
-}).join('');
+// 高さ（＝雨量）に合わせて色が変わっていくグラデーション
+const rainStops = () => RAIN_GRAD.map(s => `<stop offset="${rainLv(s[0]).toFixed(4)}" stop-color="${s[1]}" stop-opacity="${s[2]}"/>`).join('');
+// 右上の色見本：グラフと同じ並び方の横向きグラデーションと目盛り
+(function(){
+  const rgba = (hex, a) => `rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${a})`;
+  const bg = 'linear-gradient(90deg,' + RAIN_GRAD.map(s => `${rgba(s[1], Math.min(1, s[2] + .3))} ${(rainLv(s[0])*100).toFixed(1)}%`).join(',') + ')';
+  $('rleg').innerHTML = '雨量<span class="rbar"><i style="background:' + bg + '"></i>'
+    + RAIN_TICKS.map(v => `<b style="left:${(rainLv(v)*100).toFixed(1)}%">${v}</b>`).join('') + '</span>mm';
+})();
 function rainChart(mm){
   if (!mm.length || Math.max.apply(null, mm) < .05) return '';
   const N = mm.length, W = N*100, H = 100, top = 8;
