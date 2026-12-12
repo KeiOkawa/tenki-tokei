@@ -112,6 +112,9 @@ h3{margin:0 0 .6em;font-size:2vh;font-size:clamp(14px,2vh,20px);font-weight:700;
 .h .tp{font-size:3.5vh;font-size:clamp(19px,3.5vh,40px);line-height:1.1;font-weight:600}
 .h .pr{font-size:2vh;font-size:clamp(12px,2vh,20px);line-height:1.1;color:var(--rain);font-weight:600}
 .h .pr.zero{color:rgba(255,255,255,.35)}
+.h .mm{font-size:1.75vh;font-size:clamp(11px,1.75vh,18px);line-height:1.1;color:#c4daf0;font-weight:600}   /* 1時間の降水量 */
+.h .mm small{font-size:.75em;font-weight:400;margin-left:.1em}
+.h .mm.zero{color:rgba(255,255,255,.3)}
 /* タイマー（1時間予報の下に小さく） */
 .tmr{flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:.8vh;padding-top:.8vh;border-top:1px solid var(--edge);font-size:1.7vh;font-size:clamp(12px,1.7vh,17px)}
 .tmr .tl{color:var(--sub);font-weight:700;white-space:nowrap;margin-right:2px}
@@ -433,7 +436,7 @@ input.rg:disabled{opacity:.5}
           <p class="hint">地球儀は指でスライドすると回り、2本指で拡大・縮小できます。ダブルタップで日本に戻ります。</p>
         </div>
       </section>
-      <p class="hint foot">設定はこの端末に保存されます。（版 v15）</p>
+      <p class="hint foot">設定はこの端末に保存されます。（版 v16）</p>
     </div>
   </div>
 </div>
@@ -657,11 +660,13 @@ function render(w){
   }).join('') + '</div>';
   $('hours').innerHTML = hs.map((i,n) => {
     const pr = nz(h.precipitation_probability[i], 0), hr = +h.time[i].slice(11,13);
+    const mm = nz(h.precipitation && h.precipitation[i], 0);     // 1時間の降水量（mm）
     return `<div class="h${n===0?' cur':''}${hr===0&&n>0?' nd':''}">
       <div class="t num">${n===0?'いま':hr+'時'}</div>
       ${icon(h.weather_code[i], h.is_day[i]).replace('viewBox="0 0 100 100"', 'viewBox="5 5 90 90"')}
       <div class="tp num">${Math.round(h.temperature_2m[i])}°</div>
-      <div class="pr num${pr===0?' zero':''}">${pr}%</div></div>`;
+      <div class="pr num${pr===0?' zero':''}">${pr}%</div>
+      <div class="mm num${mm < .05?' zero':''}">${mm < .05 ? 0 : mm < 10 ? mm.toFixed(1) : Math.round(mm)}<small>mm</small></div></div>`;
   }).join('') + band + rainChart(hs.map(i => nz(h.precipitation && h.precipitation[i], 0)));
   $('rleg').hidden = !$('hours').querySelector('.rain');   // 雨が無い間は凡例も出さない
   $('hours').scrollLeft = keep;
