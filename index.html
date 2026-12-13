@@ -443,7 +443,7 @@ input.rg:disabled{opacity:.5}
           <p class="hint">地球儀は指でスライドすると回り、2本指で拡大・縮小できます。ダブルタップで日本に戻ります。</p>
         </div>
       </section>
-      <p class="hint foot">設定はこの端末に保存されます。（版 v18）</p>
+      <p class="hint foot">設定はこの端末に保存されます。（版 v19）</p>
     </div>
   </div>
 </div>
@@ -579,7 +579,7 @@ addEventListener('pointermove', e => { if (drag) hr.scrollLeft = drag.s - (e.cli
 addEventListener('pointerup', () => { if (drag) { drag = null; hr.style.scrollSnapType=''; } });
 
 /* ================= 天気 ================= */
-let lastData = null, lastFetch = 0;
+let lastData = null, lastFetch = 0, retryT = null;
 // Open-Meteo無料枠（1日1万回）を大きく下回るよう、取得は最短でも5分あける
 // 画面に出すエラー表示（head の小さなスクリプトが用意）
 const reportErr = e => { try { window.showErr && window.showErr(String(e && e.stack || e)); } catch(x){} };
@@ -591,17 +591,28 @@ async function loadWeather(force){
     + `&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day`
     + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`
     + `&timezone=auto&forecast_days=7&wind_speed_unit=ms`;
+  // 通信の失敗（スリープ復帰直後などでよく起きる）はエラー表示を出さず、少し待って取り直す
+  let data;
   try {
     const r = await fetch(u);
     if (!r.ok) throw new Error(r.status);
-    lastData = await r.json();
+    data = await r.json();
+  } catch(e) {
+    $('status').textContent = '天気の取得に失敗しました（自動で再試行します）';
+    if (!lastData) $('cond').textContent = '取得できません';
+    lastFetch = 0;
+    clearTimeout(retryT);
+    retryT = setTimeout(() => loadWeather(), 60*1000);
+    return;
+  }
+  clearTimeout(retryT);
+  try {
+    lastData = data;
     render(lastData);
     const t = new Date();
     $('status').textContent = `天気 ${t.getHours()}:${p2(t.getMinutes())} 更新`;
   } catch(e) {
-    $('status').textContent = '天気の取得に失敗しました（ネット接続を確認）';
-    if (!lastData) $('cond').textContent = '取得できません';
-    reportErr(e);
+    reportErr(e);   // 表示の不具合だけは画面に出す
   }
 }
 
