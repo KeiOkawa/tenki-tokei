@@ -11,9 +11,10 @@ self.addEventListener('install', function (e) {
     return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); }));
   }).then(function () { return self.skipWaiting(); }));
 });
+// 同じ github.io にある ほかのアプリの保存には触らない（自分の古い版だけを消す）
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k.startsWith('tenki-tokei-') && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
@@ -24,7 +25,7 @@ self.addEventListener('fetch', function (e) {
     return res;
   });
   e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then(function (saved) {
+    caches.open(CACHE).then(function (c) { return c.match(e.request, { ignoreSearch: true }); }).then(function (saved) {
       if (saved) { e.waitUntil(update.catch(function () {})); return saved; }   // 端末の版ですぐ起動、更新は裏で
       return update.catch(function () { return caches.match('./index.html'); });  // 初回や未保存のファイルだけネットから
     })
